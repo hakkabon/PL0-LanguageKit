@@ -26,11 +26,24 @@ public struct PL0Provider: LanguageToolingProvider {
     ) -> any LanguageToolingSession {
         PL0ProviderSession(documentURI: documentURI)
     }
+    /// Shared with editor quick fixes. Categories such as identifier/number are
+    /// never inserted as if they were literal source spellings.
+    public static func recoveryReplacement(for action: LanguageProviderRecoveryAction) -> String? {
+        switch action {
+        case .insert(let terminal, _):
+            return ["'period'": ".", "'semicolon'": ";", "'comma'": ",",
+                    "'rightParen'": ")", "'assign'": ":="][terminal]
+        case .delete: return ""
+        default: return nil
+        }
+    }
+
 }
 
 public actor PL0ProviderSession: LanguageToolingSession {
     private let session: PL0LanguageSession
     private let artifactIdentity: IncrementalArtifactIdentity
+    private let languageKit: PL0LanguageKit
     private let keywordSpellings: [String]
     private let documentURI: String
     private var currentText: String?
@@ -39,6 +52,7 @@ public actor PL0ProviderSession: LanguageToolingSession {
     public init(engine: ParserEngine = .referenceLL,
                 languageKit: PL0LanguageKit = .bundled,
                 documentURI: String = "language-document://pl0") {
+        self.languageKit = languageKit
         session = PL0LanguageSession(engine: engine, languageKit: languageKit)
         artifactIdentity = languageKit.artifact.incrementalIdentity
         keywordSpellings = languageKit.keywordSpellings
@@ -159,13 +173,33 @@ public actor PL0ProviderSession: LanguageToolingSession {
     public func references(
         at position: ToolingPosition
     ) async throws -> [ToolingLocation] {
+        try await references(at: position, includeDeclaration: true)
+    }
+
+    public func references(at position: ToolingPosition, includeDeclaration: Bool) async throws -> [ToolingLocation] {
         let (text, analysis, offset) = try toolingContext(at: position)
         let index = analysis.semantics.toolingIndex
         guard let symbol = index.symbol(at: offset) else { return [] }
         let map = SourceLineMap(text)
-        return index.references(to: symbol.id).map {
+        return index.references(to: symbol.id, includeDeclaration: includeDeclaration).map {
             ToolingLocation(uri: documentURI, range: map.toolingRange($0))
         }
+    }
+
+    public func prepareRename(at position: ToolingPosition) async throws -> ToolingRenameTarget? {
+        let (text, analysis, offset) = try toolingContext(at: position)
+        let index = analysis.semantics.toolingIndex
+        guard let symbol = index.symbol(at: offset) else { return nil }
+        let range = index.references(to: symbol.id).first {
+            offset >= $0.location && offset <= $0.upperBound
+        } ?? symbol.declarationRange
+        return .init(range: SourceLineMap(text).toolingRange(range), placeholder: symbol.name)
+    }
+
+    public func rename(at position: ToolingPosition, to newName: String) async throws -> [ToolingTextEdit] {
+        let (text, analysis, offset) = try toolingContext(at: position)
+        return try await PL0SemanticRename.edits(source: text, analysis: analysis, offset: offset,
+                                                 newName: newName, languageKit: languageKit)
     }
 
     public func semanticTokens() async throws -> ToolingSemanticTokensResult {

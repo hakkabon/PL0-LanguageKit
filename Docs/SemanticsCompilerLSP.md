@@ -75,9 +75,11 @@ The adapter now obtains every language feature from `PL0SemanticModel`:
 * the standard five-integer delta-encoded semantic-token stream, with
   declaration modifier bit zero.
 
-The adapter remains transport-neutral. JSON-RPC framing, capability negotiation,
-request cancellation, and process lifecycle belong in a future thin server
-target rather than in the semantic engine.
+The adapter remains transport-neutral. The optional `pl0-language-server` product
+now uses LanguageToolingLSP for framing, capability negotiation and process
+lifecycle. It also exposes reference queries and binding-checked rename through
+PL0Provider. See [Language server](LanguageServer.md) for build/client setup and
+exact wire capabilities; provider APIs are broader than the initial server.
 
 ## Workbench
 
