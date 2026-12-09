@@ -91,7 +91,11 @@ public struct PL0LanguageKit: Sendable, Equatable {
     public var keywordSpellings: [String] { keywordKinds.keys.sorted() }
 
     public static func loadBundled() throws -> PL0LanguageKit {
-        guard let url = Bundle.module.url(forResource: "PL0", withExtension: "grammar") else {
+        // SwiftPM builds use a command-line resource layout. Installed Apple apps
+        // carry package bundles in their resource directory instead.
+        let packaged = Bundle.main.resourceURL?.appendingPathComponent("PL0-LanguageKit_PL0Language.bundle")
+        let resources = packaged.flatMap(Bundle.init(url:)) ?? Bundle.module
+        guard let url = resources.url(forResource: "PL0", withExtension: "grammar") else {
             throw PL0LanguageKitError.resourceMissing
         }
         return try compile(source: String(contentsOf: url, encoding: .utf8))
