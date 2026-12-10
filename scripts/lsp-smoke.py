@@ -66,6 +66,8 @@ def main(binary):
         caps = client.read()['result']['capabilities']
         assert caps['definitionProvider'] and caps['referencesProvider']
         assert caps['renameProvider']['prepareProvider']
+        assert caps['completionProvider'] and caps['hoverProvider']
+        assert caps['semanticTokensProvider']['full'] is True
         uri = 'untitled:pl0-smoke'
         source = 'var x; begin x := 1 end'
         client.send('textDocument/didOpen', dict(textDocument=dict(uri=uri, languageId='pl0', version=1, text=source)))
@@ -79,6 +81,15 @@ def main(binary):
         assert change['textDocument']['version'] == 1
         client.send('textDocument/didChange', dict(textDocument=dict(uri=uri, version=2), contentChanges=[dict(range=e['range'], text=e['newText']) for e in change['edits']]))
         assert client.read()['params']['diagnostics'] == []
+        client.send('textDocument/completion', dict(textDocument=dict(uri=uri), position=point(4)), request=20)
+        assert any(item['label'] == 'x' for item in client.read()['result']['items'])
+        client.send('textDocument/hover', dict(textDocument=dict(uri=uri), position=point(source.rindex('x'))), request=21)
+        hovered = client.read()['result']
+        assert hovered['contents']['kind'] == 'plaintext'
+        assert hovered['range']['start']['character'] == source.rindex('x')
+        client.send('textDocument/semanticTokens/full', dict(textDocument=dict(uri=uri)), request=22)
+        assert client.read()['result']['data']
+        client.send('$/cancelRequest', dict(id='unknown'))
         client.send('textDocument/definition', dict(textDocument=dict(uri=uri), position=point(source.rindex('x'))), request=3)
         assert client.read()['result'] == dict(uri=uri, range=dict(start=point(4), end=point(5)))
         client.send('textDocument/references', dict(textDocument=dict(uri=uri), position=point(4), context=dict(includeDeclaration=False)), request=4)

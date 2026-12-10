@@ -46,10 +46,21 @@ struct PL0RenameAndLSPTests {
     }
     @Test func wireServicesUseTheSameProviderAndCurrentClientVersion() async throws {
         let server = ProviderLanguageServer(provider: PL0Provider(), name: "pl0", supportsDefinitions: true,
-            recoveryReplacement: PL0Provider.recoveryReplacement, supportsReferences: true, supportsRename: true)
+            recoveryReplacement: PL0Provider.recoveryReplacement, supportsReferences: true, supportsRename: true,
+            features: .init(completion: true, hover: true, semanticTokens: true))
         let capabilities: [String: Any] = ["workspace": ["workspaceEdit": ["documentChanges": true]]]
         _ = try await call(server, "initialize", ["capabilities": capabilities], id: 1)
         _ = try await call(server, "textDocument/didOpen", ["textDocument": ["uri": "untitled:pl0", "languageId": "pl0", "version": 4, "text": "var x; begin x := 1 end."]])
+        let features: [String: Any] = ["textDocument": ["uri": "untitled:pl0"], "position": ["line": 0, "character": 13]]
+        let completed = try await call(server, "textDocument/completion", features, id: 8)
+        let items = try #require((completed[0]["result"] as? [String: Any])?["items"] as? [[String: Any]])
+        #expect(items.contains { $0["label"] as? String == "x" })
+        let hover = try await call(server, "textDocument/hover", features, id: 9)
+        #expect((hover[0]["result"] as? [String: Any])?["contents"] != nil)
+        #expect((((hover[0]["result"] as? [String: Any])?["range"] as? [String: Any])?["start"] as? [String: Int])?["character"] == 13)
+        let semantic = try await call(server, "textDocument/semanticTokens/full", features, id: 10)
+        #expect(semantic[0]["error"] == nil)
+        #expect(((semantic[0]["result"] as? [String: Any])?["data"] as? [Int])?.isEmpty == false)
         let references = try await call(server, "textDocument/references", ["textDocument": ["uri": "untitled:pl0"],
             "position": ["line": 0, "character": 4], "context": ["includeDeclaration": true]], id: 2)
         #expect((references[0]["result"] as? [Any])?.count == 2)

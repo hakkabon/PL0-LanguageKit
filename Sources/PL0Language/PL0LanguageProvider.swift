@@ -167,7 +167,10 @@ public actor PL0ProviderSession: LanguageToolingSession {
         }
         return ToolingHover(
             contents: symbol.detail ?? "\(symbol.kind.rawValue) \(symbol.name)",
-            range: SourceLineMap(text).toolingRange(symbol.declarationRange))
+            range: SourceLineMap(text).toolingRange(
+                analysis.semantics.toolingIndex.references(to: symbol.id).first {
+                    offset >= $0.location && offset < $0.upperBound
+                } ?? symbol.declarationRange))
     }
 
     public func references(

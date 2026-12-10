@@ -18,15 +18,15 @@ finds references, applies a rename and verifies the new binding before shutdown.
 
 - Incremental/full UTF-16 text synchronization and versioned diagnostics.
 - Definitions and references, honoring `context.includeDeclaration`.
+- Grammar keywords and visible-symbol completion, symbol hover and full semantic tokens.
 - Diagnostic-linked punctuation/deletion quick fixes.
 - Prepare Rename and Rename using the same kit semantics available to editors.
 
 Quick fixes require literal code actions and `workspace.workspaceEdit.documentChanges`.
 Rename requires versioned document changes too. Edits carry the current client
 version; the client must reject a cached edit after more typing. The server does
-not mutate buffers or write files on a query. Unsupported capabilities are not
-advertised: completion, hover, semantic tokens and formatting remain provider APIs,
-with wire endpoints left for a subsequent increment.
+not mutate buffers or write files on a query. Formatting, completion resolution,
+snippets and semantic-token range/delta endpoints are not advertised.
 
 A rename validates the proposed name through the grammar-owned lexer, applies the
 proposed edits to a temporary source, then reuses PL/0 parsing and semantics to
@@ -57,6 +57,8 @@ vim.api.nvim_create_autocmd('FileType', {
 })
 ```
 
-PL/0 bindings are document-local. Cancellation is accepted but does not interrupt
-an analysis; the shared serial driver keeps publication and document versions in
-order. This is LSP stdio, not the compiler VM's execution/debug protocol.
+PL/0 bindings are document-local. The shared driver receives cancellation while
+requests are pending: queued queries are skipped and active tasks are cancelled
+cooperatively, returning -32800. Synchronous parser work finishes before later
+edits execute; no concurrent mutation or forced parser interruption is claimed.
+This is LSP stdio, not the compiler VM's execution/debug protocol.
