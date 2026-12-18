@@ -68,6 +68,10 @@ Language-Tooling's `LanguageExperimentProtocol` product. Product-specific
 Grammar-Workbench process and hot-reload transport code is no longer part of
 this language kit.
 
+Compilation now consumes parser-owned syntax and existing semantic facts.
+See [syntax-directed compilation](Docs/SyntaxCompilation.md) for the reading
+path, runtime invariants and release handoff.
+
 ## Human-scale reading path
 
 For a quick understanding of the language, read only:

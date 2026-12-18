@@ -508,6 +508,8 @@ private final class ReferenceParser {
                               children: [expression])
         }
         let left = parseExpression()
+        let relation = current.kind.isRelationalOperator
+            ? SyntaxNode(kind: "RelationOperator", range: current.range) : nil
         if current.kind.isRelationalOperator { advance() }
         else {
             report("Expected a comparison operator in condition", at: current.range,
@@ -516,7 +518,7 @@ private final class ReferenceParser {
         }
         let right = parseExpression()
         return SyntaxNode(kind: "Comparison", range: range(from: start),
-                          children: [left, right])
+                          children: [left] + (relation.map { [$0] } ?? []) + [right])
     }
 
     private func parseExpression() -> SyntaxNode {
@@ -525,9 +527,14 @@ private final class ReferenceParser {
 
     private func parseExpressionBody() -> SyntaxNode {
         let start = current.range.location
-        _ = match(.plus) || match(.minus)
-        var children = [parseTerm()]
+        var children: [SyntaxNode] = []
+        if current.kind == .plus || current.kind == .minus {
+            children.append(SyntaxNode(kind: "UnaryOperator", range: current.range))
+            advance()
+        }
+        children.append(parseTerm())
         while current.kind == .plus || current.kind == .minus {
+            children.append(SyntaxNode(kind: "BinaryOperator", range: current.range))
             advance(); children.append(parseTerm())
         }
         return SyntaxNode(kind: "Expression", range: range(from: start), children: children)
@@ -541,6 +548,7 @@ private final class ReferenceParser {
         let start = current.range.location
         var children = [parseFactor()]
         while current.kind == .star || current.kind == .slash {
+            children.append(SyntaxNode(kind: "BinaryOperator", range: current.range))
             advance(); children.append(parseFactor())
         }
         return SyntaxNode(kind: "Term", range: range(from: start), children: children)

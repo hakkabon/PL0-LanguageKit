@@ -86,8 +86,8 @@ must continue to have identical observations.
 
 The product split is published as **0.17.0**. Moved declarations require the
 imports above. The subsequent [syntax-driven semantic projection](SyntaxSemantics.md)
-is a separate local candidate for 0.17.1. Bytecode lowering remains the next
-syntax-driven simplification step.
+shipped in 0.17.1. The subsequent [compiler projection](SyntaxCompilation.md) also consumes
+parser-owned syntax and semantic facts.
 
 Validated: 100 existing package tests and two new product-boundary tests pass.
 ModEdit's 419-test suite and five focused adapter checks pass. A clean server

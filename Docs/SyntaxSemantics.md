@@ -50,9 +50,9 @@ An edit must still preserve the applicable declaration chain, kind, slot, level
 and constant value before a binding is reused. The shared tooling semantic index
 and provider API are unchanged. Source/parse revision and grammar checks remain.
 
-This increment does not rewrite bytecode lowering. The optional compiler still
-has its existing token-directed lowerer, consuming the same semantic facts.
-Replacing that remaining syntax interpretation is a separate next step.
+The subsequent [syntax-directed compiler](SyntaxCompilation.md) now consumes
+these same roles and semantic facts. It removes the former token-directed
+lowerer while leaving the VM and language rules intact.
 
 ## Observable changes and tests
 
@@ -68,9 +68,8 @@ all three editing engines, and caret visibility in trailing trivia. Existing
 incremental/fresh equivalence, dependency invalidation, diagnostics, compiler,
 VM, rename and LSP tests continue to exercise the retained rules and caches.
 
-This is a local candidate for 0.17.1. Publish the kit before updating consumer
-pins; ModEdit currently tests the candidate through a temporary PL/0 edit.
-No public tag or remote is changed by this increment.
+The semantic projection shipped in 0.17.1. The subsequent compiler projection
+is a separate local candidate; see SyntaxCompilation.md for its release handoff.
 
 Validation: all 107 package tests pass, including incremental/fresh semantic
 comparisons and the parser mutation campaigns. The editor's full 419-test suite
