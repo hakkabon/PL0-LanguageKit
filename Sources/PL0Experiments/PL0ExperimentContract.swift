@@ -254,7 +254,7 @@ public extension ParseResult {
             if let forest = artifact.forest {
                 values += [
                     try ExperimentMeasurement(name: "forestNodes", value: UInt64(forest.nodes.count), unit: "nodes"),
-                    try ExperimentMeasurement(name: "packedAlternatives", value: UInt64(forest.packedAlternativeCount), unit: "alternatives"),
+                    try ExperimentMeasurement(name: "packedAlternatives", value: UInt64(forest.nodes.filter { $0.kind == .packed }.count), unit: "alternatives"),
                 ]
             }
         case nil:

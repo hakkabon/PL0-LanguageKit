@@ -82,6 +82,8 @@ let package = Package(
             name: "PL0LanguageTests",
             dependencies: [
                 "PL0Language", "PL0Conformance", "PL0Experiments", "PL0Execution",
+                .product(name: "Parser", package: "Parser"),
+                .product(name: "Earley-Parser", package: "Earley-Parser"),
                 .product(name: "LanguageToolingLSP", package: "Language-Tooling"),
                 .product(name: "IncrementalParsing", package: "Incremental-Parsing"),
                 .product(name: "LanguageTooling", package: "Language-Tooling"),

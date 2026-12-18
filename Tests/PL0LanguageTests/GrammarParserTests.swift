@@ -75,13 +75,14 @@ struct GrammarParserTests {
         #expect(artifact.trace.last?.action == .accept)
     }
 
-    @Test func earleyBuildsPackedForestAndDetailedTrace() {
+    @Test func earleyBuildsPackedForestAndDetailedTrace() throws {
         let artifact = EarleyPL0Parser().parseDetailed(
             parserInput("var x; begin x := 1 end."))
         #expect(artifact.recognition.accepted)
-        #expect(artifact.forest?.root?.symbol == "Program")
+        let forest = try #require(artifact.forest)
+        #expect(forest.nodes.contains { $0.label == "Program" && forest.roots.contains($0.id) })
         #expect((artifact.forest?.nodes.count ?? 0) > 10)
-        #expect((artifact.forest?.packedAlternativeCount ?? 0) > 5)
+        #expect((artifact.forest?.nodes.filter { $0.kind == .packed }.count ?? 0) > 5)
         #expect(artifact.trace.contains { $0.action == .predict })
         #expect(artifact.trace.contains { $0.action == .scan })
         #expect(artifact.trace.contains { $0.action == .complete })
@@ -155,7 +156,7 @@ struct GrammarParserTests {
         #expect(second.root.kind == "Program")
     }
 
-    @Test func languageSessionPublishesIncrementalEarleyForest() async {
+    @Test func languageSessionPublishesIncrementalEarleyForest() async throws {
         let old = "var x; begin x := 1; x := x + 1 end."
         let new = "var x; begin x := 2; x := x + 1 end."
         let location = (old as NSString).range(of: "1").location
@@ -172,7 +173,8 @@ struct GrammarParserTests {
         }
         #expect(artifact.reusedChartColumnCount > 0)
         #expect(artifact.incrementalEvidence.strategy == .incremental)
-        #expect(artifact.forest?.root?.symbol == "Program")
+        let forest = try #require(artifact.forest)
+        #expect(forest.nodes.contains { $0.label == "Program" && forest.roots.contains($0.id) })
         #expect(second.root.kind == "Program")
     }
 

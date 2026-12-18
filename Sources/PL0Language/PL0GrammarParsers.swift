@@ -46,28 +46,11 @@ public struct EarleyTraceEvent: Sendable, Equatable, Identifiable {
     public let dot: Int
     public let origin: Int
 }
-public struct EarleyPackedAlternative: Sendable, Equatable, Hashable {
-    public let children: [String]
-}
-public struct EarleyForestNode: Sendable, Equatable, Identifiable {
-    public let id: String
-    public let symbol: String
-    public let tokenRange: Range<Int>
-    public let sourceRange: SourceRange
-    public let terminal: PL0TokenKind?
-    public let alternatives: [EarleyPackedAlternative]
-}
-public struct EarleyParseForest: Sendable, Equatable {
-    public let rootID: String
-    public let nodes: [String: EarleyForestNode]
-    public var root: EarleyForestNode? { nodes[rootID] }
-    public var packedAlternativeCount: Int {
-        nodes.values.reduce(0) { $0 + $1.alternatives.count }
-    }
-}
 public struct EarleyParseArtifact: Sendable, Equatable {
     public let recognition: GrammarRecognition
-    public let forest: EarleyParseForest?
+    /// Native packed nodes, pivots and edges remain owned by Parser. Token
+    /// extents refer to the input stream; use ParseRecoverySourceMap for source coordinates.
+    public let forest: Parser.ParseForestSnapshot?
     public let trace: [EarleyTraceEvent]
     public let reusedChartColumnCount: Int
     public let incrementalEvidence: IncrementalExecutionEvidence
@@ -227,7 +210,6 @@ private enum EcosystemPL0Engines {
         evidence: IncrementalExecutionEvidence
     ) throws -> EarleyParseArtifact {
         let snapshot = try result.sppfGraph?.portableSnapshot()
-        let forest = snapshot.flatMap { projectForest($0, tokens: stream.tokens) }
         var trace = projectEarleyTrace(snapshot, accepted: result.isSuccessful)
         if reusedChartColumnCount > 0 {
             trace.insert(.init(
@@ -242,7 +224,7 @@ private enum EcosystemPL0Engines {
                 consumedTokenCount: result.isSuccessful ? stream.tokens.count : 0,
                 configurationCount: max(result.bsr.count, trace.count),
                 maximumFrontierSize: snapshot?.nodes.count ?? 0),
-            forest: forest,
+            forest: snapshot,
             trace: trace,
             reusedChartColumnCount: reusedChartColumnCount,
             incrementalEvidence: evidence)
@@ -331,25 +313,6 @@ private func projectTree(_ tree: Parser.ParseTree, source: String,
     }
 }
 
-private func projectForest(_ snapshot: Parser.ParseForestSnapshot,
-                           tokens: [PL0Token]) -> EarleyParseForest? {
-    let edges = Dictionary(grouping: snapshot.edges, by: \.parent)
-    var nodes: [String: EarleyForestNode] = [:]
-    for node in snapshot.nodes {
-        let lower = max(0, min(node.leftExtent, tokens.count))
-        let upper = max(lower, min(node.rightExtent, tokens.count))
-        let children = edges[node.id, default: []].map(\.child).sorted()
-        let label = node.label ?? node.productionID?.rawValue ?? node.kind.rawValue
-        nodes[node.id] = EarleyForestNode(id: node.id, symbol: label,
-            tokenRange: lower..<upper, sourceRange: tokenSourceRange(lower..<upper, tokens: tokens),
-            terminal: node.kind == .token ? tokenKind(grammarName: label) : nil,
-            alternatives: children.isEmpty ? [] : [EarleyPackedAlternative(children: children)])
-    }
-    let rootID = snapshot.roots.first { nodes[$0]?.symbol == "Program" } ?? snapshot.roots.first
-    guard let rootID, nodes[rootID] != nil else { return nil }
-    return EarleyParseForest(rootID: rootID, nodes: nodes)
-}
-
 private func projectEarleyTrace(_ snapshot: Parser.ParseForestSnapshot?,
                                 accepted: Bool) -> [EarleyTraceEvent] {
     guard let snapshot else { return [] }
@@ -388,18 +351,6 @@ private func sourceRange(_ range: Range<String.Index>, in source: String) -> Sou
 private func nodeRange(_ children: [SyntaxNode]) -> SourceRange {
     guard let first = children.first, let last = children.last else { return SourceRange(location: 0, length: 0) }
     return SourceRange(location: first.range.location, length: max(0, last.range.end - first.range.location))
-}
-private func tokenSourceRange(_ range: Range<Int>, tokens: [PL0Token]) -> SourceRange {
-    guard !range.isEmpty, range.lowerBound < tokens.count else {
-        let offset = range.lowerBound < tokens.count ? tokens[range.lowerBound].range.location : tokens.last?.range.end ?? 0
-        return SourceRange(location: offset, length: 0)
-    }
-    let first = tokens[range.lowerBound].range.location
-    let last = tokens[min(range.upperBound - 1, tokens.count - 1)].range.end
-    return SourceRange(location: first, length: max(0, last - first))
-}
-private func tokenKind(grammarName: String) -> PL0TokenKind? {
-    PL0TokenKind.allCases.first { $0.grammarName == grammarName }
 }
 private func reidentified(_ trace: [LRTraceEvent]) -> [LRTraceEvent] {
     trace.enumerated().map { index, event in LRTraceEvent(id: index + 1,

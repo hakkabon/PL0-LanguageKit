@@ -26,6 +26,8 @@ Declarations, scopes and references are projected from parser-owned syntax,
 not a parallel semantic token parser. See [syntax and semantic ownership](Docs/SyntaxSemantics.md).
 Shared CST and recovery projection mechanics belong to Parser; see
 [recovery projection ownership](Docs/RecoveryProjection.md).
+Earley artifacts retain Parser’s native graph; see
+[native forest ownership and migration](Docs/NativeEarleyForest.md).
 
 Reference-parser region reuse and recovery replay are supplied by
 LL-Parsing's `LLRegionMemoizer`; PL/0 provides its rule keys and relocation
