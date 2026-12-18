@@ -2,8 +2,8 @@ import Foundation
 import IncrementalParsing
 import LL_Parsing
 
-/// Parser identity is explicit so the workbench can compare engines later
-/// without changing its result model.
+/// Existing selectable editing engines. Full cross-engine comparisons live
+/// in the optional PL0Experiments product.
 public enum ParserEngine: String, Sendable, CaseIterable, Hashable {
     case referenceLL = "Reference LL"
     case generatedLR = "Generated SLR(1)"
@@ -186,7 +186,7 @@ public actor PL0LanguageSession {
     private var lrParser: IncrementalLRPL0Parser
     private var earleyParser: IncrementalEarleyPL0Parser
     private let frontend: PL0Frontend
-    private let ecosystem: PL0EcosystemParserSession
+    public var languageKit: PL0LanguageKit { frontend.languageKit }
     private var lastPrepared: PL0PreparedFrontend?
     private var lastParse: ParseResult?
     private var lastParseSnapshot: SourceSnapshot?
@@ -199,7 +199,6 @@ public actor PL0LanguageSession {
         lrParser = IncrementalLRPL0Parser(languageKit: languageKit)
         earleyParser = IncrementalEarleyPL0Parser(languageKit: languageKit)
         frontend = PL0Frontend(engine: engine, languageKit: languageKit)
-        ecosystem = PL0EcosystemParserSession(languageKit: languageKit)
     }
 
     public func parse(_ snapshot: SourceSnapshot) -> ParseResult {
@@ -255,26 +254,10 @@ public actor PL0LanguageSession {
         return result
     }
 
-    /// Compares the linked parser ecosystem using the exact prepared input
-    /// most recently shown by the editor whenever the revision still matches.
-    public func compare(_ snapshot: SourceSnapshot) async throws -> EcosystemParserComparison {
-        try await ecosystem.compare(prepared(for: snapshot))
-    }
-
     public func format(_ snapshot: SourceSnapshot,
                        indentationWidth: Int = 2) throws -> String {
         try PL0Formatter(indentationWidth: indentationWidth, frontend: frontend)
             .format(prepared(for: snapshot))
-    }
-
-    public func compile(_ snapshot: SourceSnapshot) throws -> PL0Program {
-        try compileArtifacts(snapshot).program
-    }
-
-    public func compileArtifacts(
-        _ snapshot: SourceSnapshot
-    ) throws -> PL0CompilationArtifacts {
-        try PL0Compiler(frontend: frontend).compileArtifacts(analysis(for: snapshot))
     }
 
     public func analyze(_ snapshot: SourceSnapshot) -> PL0Analysis {
@@ -303,7 +286,8 @@ public actor PL0LanguageSession {
         semanticAnalyzer.reset()
     }
 
-    private func prepared(for snapshot: SourceSnapshot) -> PL0PreparedFrontend {
+    /// Shares the retained lexical input with optional experiment clients.
+    public func prepared(for snapshot: SourceSnapshot) -> PL0PreparedFrontend {
         if let lastPrepared, lastPrepared.snapshot == snapshot { return lastPrepared }
         let prepared = frontend.prepare(snapshot)
         lastPrepared = prepared

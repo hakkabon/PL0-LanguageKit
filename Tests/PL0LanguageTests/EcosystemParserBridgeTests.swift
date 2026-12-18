@@ -1,3 +1,5 @@
+import PL0Experiments
+import PL0Execution
 import Foundation
 import Testing
 @testable import PL0Language
@@ -44,7 +46,7 @@ struct EcosystemParserBridgeTests {
         let snapshot = SourceSnapshot(version: 3, text: ".")
         let session = PL0LanguageSession(engine: .generatedLR)
         let parsed = await session.parse(snapshot)
-        let comparison = try await session.compare(snapshot)
+        let comparison = try await PL0ExperimentSession(editing: session).compare(snapshot)
         let formatted = try await session.format(snapshot)
         _ = try await session.compile(snapshot)
         #expect(formatted == ".\n")

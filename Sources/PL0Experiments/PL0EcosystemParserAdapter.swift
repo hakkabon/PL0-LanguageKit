@@ -1,3 +1,4 @@
+import PL0Language
 import CYK_Parser
 import Earley_Parser
 import Earley_TableParser
@@ -83,7 +84,7 @@ public actor PL0EcosystemParserSession {
     public init(languageKit: PL0LanguageKit = .bundled) {
         self.languageKit = languageKit
         rnglrSession = RNGLRIncrementalSession(
-            grammar: ecosystemGrammar(languageKit.artifact))
+            grammar: pl0EcosystemGrammar(languageKit.artifact))
     }
 
     public func compare(_ snapshot: SourceSnapshot) throws -> EcosystemParserComparison {
@@ -96,7 +97,7 @@ public actor PL0EcosystemParserSession {
         try languageKit.artifact.requireFingerprint(prepared.grammarFingerprint)
         let snapshot = prepared.snapshot
         let stream = try PL0EcosystemTokenStream(prepared.input)
-        let grammar = ecosystemGrammar(languageKit.artifact)
+        let grammar = pl0EcosystemGrammar(languageKit.artifact)
         let engines = EcosystemParserEngine.allCases.map {
             run($0, grammar: grammar, stream: stream)
         }

@@ -1,3 +1,4 @@
+import PL0Language
 import Grammar
 import IncrementalParsing
 import Lexer
@@ -160,7 +161,7 @@ public enum PL0GrammarHotReloadCampaign {
     }
 
     private static func campaignGrammar(_ artifact: PL0GrammarArtifact) -> Grammar {
-        var grammar = ecosystemGrammar(artifact)
+        var grammar = pl0EcosystemGrammar(artifact)
         grammar.lexicalSpecification = artifact.lexicalSpecification
         return grammar
     }

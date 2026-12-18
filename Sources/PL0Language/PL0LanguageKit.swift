@@ -239,7 +239,7 @@ extension PL0TokenKind {
         $0 != .invalid && $0 != .endOfFile
     }
 
-    var grammarName: String {
+    public var grammarName: String {
         switch self {
         case .identifier: "IDENTIFIER"
         case .number: "NUMBER"

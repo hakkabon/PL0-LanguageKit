@@ -8,6 +8,8 @@ let package = Package(
     ],
     products: [
         .library(name: "PL0Language", targets: ["PL0Language"]),
+        .library(name: "PL0Execution", targets: ["PL0Execution"]),
+        .library(name: "PL0Experiments", targets: ["PL0Experiments"]),
         .executable(name: "pl0-language-server", targets: ["PL0LanguageServerCLI"]),
         .library(name: "PL0Conformance", targets: ["PL0Conformance"]),
         .library(name: "PL0FrontendConformance", targets: ["PL0FrontendConformance"]),
@@ -27,6 +29,20 @@ let package = Package(
         .package(url: "https://github.com/hakkabon/Compiler.git", .upToNextMinor(from: "0.10.2")),
     ],
     targets: [
+        .target(name: "PL0Execution", dependencies: ["PL0Language", "CompilerBridge",
+            .product(name: "IncrementalParsing", package: "Incremental-Parsing"),
+            .product(name: "LanguageTooling", package: "Language-Tooling")]),
+        .target(name: "PL0Experiments", dependencies: ["PL0Language",
+            .product(name: "LanguageExperimentProtocol", package: "Language-Tooling"),
+            .product(name: "CYK-Parser", package: "CYK-Parser"),
+            .product(name: "RNGLR-Parser", package: "RNGLR-Parser"),
+            .product(name: "Earley-TableParser", package: "Earley-TableParser"),
+            .product(name: "Earley-Parser", package: "Earley-Parser"),
+            .product(name: "LR-Parsing", package: "LR-Parsing"),
+            .product(name: "LL-Parsing", package: "LL-Parsing"),
+            .product(name: "Grammar", package: "Grammar"),
+            .product(name: "Parser", package: "Parser"),
+        ]),
         .target(
             name: "CompilerBridge",
             dependencies: [
@@ -38,7 +54,6 @@ let package = Package(
                 .product(
                     name: "LanguageExperimentProtocol",
                     package: "Language-Tooling"),
-                "CompilerBridge",
                 .product(name: "Grammar", package: "Grammar"),
                 .product(name: "Parser", package: "Parser"),
                 .product(name: "Lexer", package: "Lexer"),
@@ -48,11 +63,8 @@ let package = Package(
                     name: "LanguageToolingFormatting",
                     package: "Language-Tooling"),
                 .product(name: "Earley-Parser", package: "Earley-Parser"),
-                .product(name: "CYK-Parser", package: "CYK-Parser"),
-                .product(name: "RNGLR-Parser", package: "RNGLR-Parser"),
                 .product(name: "LR-Parsing", package: "LR-Parsing"),
                 .product(name: "LL-Parsing", package: "LL-Parsing"),
-                .product(name: "Earley-TableParser", package: "Earley-TableParser"),
             ],
             resources: [.process("Resources")]),
         .executableTarget(name: "PL0LanguageServerCLI", dependencies: ["PL0Language",
@@ -61,7 +73,7 @@ let package = Package(
         .target(
             name: "PL0FrontendConformance",
             dependencies: [
-                "PL0Language", "PL0Conformance",
+                "PL0Language", "PL0Conformance", "PL0Experiments",
                 .product(
                     name: "IncrementalParsing",
                     package: "Incremental-Parsing"),
@@ -69,7 +81,7 @@ let package = Package(
         .testTarget(
             name: "PL0LanguageTests",
             dependencies: [
-                "PL0Language", "PL0Conformance",
+                "PL0Language", "PL0Conformance", "PL0Experiments", "PL0Execution",
                 .product(name: "LanguageToolingLSP", package: "Language-Tooling"),
                 .product(name: "IncrementalParsing", package: "Incremental-Parsing"),
                 .product(name: "LanguageTooling", package: "Language-Tooling"),

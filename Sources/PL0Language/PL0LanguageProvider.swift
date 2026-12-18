@@ -12,7 +12,7 @@ public struct PL0Provider: LanguageToolingProvider {
         distribution: .externalLanguageKit,
         capabilities: [
             .syntaxHighlighting, .incrementalAnalysis, .diagnostics, .recovery,
-            .formatting, .semantics, .compilation, .execution,
+            .formatting, .semantics,
         ])
 
     public init() {}

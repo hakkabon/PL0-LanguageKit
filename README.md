@@ -49,9 +49,11 @@ ecosystem execution, and publishes Lexer's native grammar-transition evidence.
 
 ## Products
 
-- `PL0Language` — grammar-backed lexer, parser front ends, recovery model,
-  formatter, semantic analysis, compiler, VM, and the shared
-  `PL0Provider` language-provider entry point.
+- `PL0Language` — grammar-backed lexer, editing parsers, recovery, formatting,
+  semantics and the editing-only `PL0Provider`.
+- `PL0Execution` — compiler, bounded VM and `PL0ExecutableProvider`.
+- `PL0Experiments` — all-engine comparisons, experiment projection and grammar
+  hot-reload campaigns.
 - `PL0Conformance` — accepted, rejected, and mutation corpora shared by
   independent front ends.
 - `PL0FrontendConformance` — cross-product conformance plus the versioned
@@ -71,8 +73,10 @@ For a quick understanding of the language, read only:
 2. `PL0LanguageKit.swift` and `PL0Tokens.swift`;
 3. `PL0Parser.swift` and `PL0ParseProducts.swift`;
 4. `PL0Semantics.swift`;
-5. `PL0VirtualMachine.swift`; and
-6. `PL0LanguageProvider.swift`.
+5. `PL0LanguageProvider.swift`.
+
+Compilation/execution is in `Sources/PL0Execution`; comparison/campaign code is
+in `Sources/PL0Experiments`. See [product boundaries and migration](Docs/ProductBoundaries.md).
 
 The remaining engine and campaign files are integration evidence, not a second
 definition of the PL/0 language.

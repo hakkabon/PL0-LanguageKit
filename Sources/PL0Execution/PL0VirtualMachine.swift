@@ -1,3 +1,4 @@
+import PL0Language
 import CompilerBridge
 import Foundation
 import IncrementalParsing
@@ -68,7 +69,7 @@ public struct PL0ExecutionResult: Sendable, Equatable {
 }
 
 public enum PL0CompilationError: Error, Sendable, Equatable, CustomStringConvertible {
-    case syntax([ParseDiagnostic])
+    case syntax([PL0Language.ParseDiagnostic])
     case semantic(message: String, range: SourceRange)
 
     public var description: String {
@@ -121,7 +122,7 @@ public struct PL0Compiler: Sendable {
         self.frontend = frontend
     }
 
-    public func compile(_ snapshot: SourceSnapshot) throws -> PL0Program {
+    public func compile(_ snapshot: PL0Language.SourceSnapshot) throws -> PL0Program {
         try compile(frontend.prepare(snapshot))
     }
 
@@ -162,7 +163,7 @@ public struct PL0Compiler: Sendable {
     }
 }
 
-/// Projects ModEdit's concrete, recovered CST into Compiler's public parser
+/// Projects PL/0's concrete, recovered CST into Compiler's public parser
 /// boundary. PL/0 retains its own semantics because Compiler's demonstration
 /// language does not model lexical levels or static links.
 public struct PL0CompilerSyntaxAdapter: Sendable {

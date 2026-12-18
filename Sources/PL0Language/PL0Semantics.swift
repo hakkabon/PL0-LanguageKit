@@ -154,6 +154,12 @@ public struct PL0Analysis: Sendable {
     public let prepared: PL0PreparedFrontend
     public let parse: ParseResult
     public let semantics: PL0SemanticModel
+    public init(prepared: PL0PreparedFrontend, parse: ParseResult, semantics: PL0SemanticModel) {
+        self.prepared = prepared
+        self.parse = parse
+        self.semantics = semantics
+    }
+
 }
 
 public struct PL0SemanticAnalyzer: Sendable {

@@ -121,7 +121,7 @@ public struct IncrementalLRPL0Parser: Sendable {
     public init(languageKit: PL0LanguageKit = .bundled) {
         self.languageKit = languageKit
         table = LR_Parsing.LRParser(
-            grammar: ecosystemGrammar(languageKit.artifact), algorithm: .slr)
+            grammar: pl0EcosystemGrammar(languageKit.artifact), algorithm: .slr)
             .incrementalRuntimeTable()
     }
     public mutating func parse(_ input: ParserInput) -> LRParseArtifact {
@@ -153,7 +153,7 @@ public struct IncrementalEarleyPL0Parser: Sendable {
     public init(languageKit: PL0LanguageKit = .bundled) {
         self.languageKit = languageKit
         session = EarleyIncrementalSession(
-            grammar: ecosystemGrammar(languageKit.artifact))
+            grammar: pl0EcosystemGrammar(languageKit.artifact))
     }
     public mutating func parse(_ input: ParserInput) -> EarleyParseArtifact {
         do {
@@ -184,7 +184,7 @@ private enum EcosystemPL0Engines {
         do {
             let stream = try PL0EcosystemTokenStream(input)
             let parser = LR_Parsing.LRParser(
-                grammar: ecosystemGrammar(languageKit.artifact), algorithm: .slr)
+                grammar: pl0EcosystemGrammar(languageKit.artifact), algorithm: .slr)
             let outcome = try parser.parseOutcome(
                 stream: stream, recovery: LR_Parsing.RecoveryPolicy.none,
                 tracing: true)
@@ -205,7 +205,7 @@ private enum EcosystemPL0Engines {
     static func earley(_ input: ParserInput, languageKit: PL0LanguageKit) -> EarleyParseArtifact {
         do {
             let stream = try PL0EcosystemTokenStream(input)
-            let parser = Earley_Parser.EarleyParser(grammar: ecosystemGrammar(languageKit.artifact))
+            let parser = Earley_Parser.EarleyParser(grammar: pl0EcosystemGrammar(languageKit.artifact))
             let result = try parser.parse(stream: stream)
             return try earleyArtifact(
                 result: result, stream: stream, reusedChartColumnCount: 0,
@@ -268,18 +268,18 @@ private enum EcosystemPL0Engines {
     }
 }
 
-struct PL0EcosystemTokenStream: TokenStream {
-    let source: String
-    let tokens: [PL0Token]
-    init(_ input: ParserInput) throws {
+public struct PL0EcosystemTokenStream: TokenStream {
+    public let source: String
+    public let tokens: [PL0Token]
+    public init(_ input: ParserInput) throws {
         tokens = input.tokens.filter { $0.kind != .endOfFile }
         source = input.source ?? reconstructedSource(tokens)
         guard source.utf16.count >= (tokens.last?.range.end ?? 0) else {
             throw PL0EcosystemAdapterError.invalidSourceRange
         }
     }
-    var count: Int { tokens.count }
-    func terminal(at position: Int) throws -> (terminal: Terminal, range: Range<String.Index>) {
+    public var count: Int { tokens.count }
+    public func terminal(at position: Int) throws -> (terminal: Terminal, range: Range<String.Index>) {
         let token = tokens[position]
         guard token.kind != .invalid else { throw PL0EcosystemAdapterError.invalidToken }
         let lower = String.Index(utf16Offset: token.range.location, in: source)
@@ -289,7 +289,7 @@ struct PL0EcosystemTokenStream: TokenStream {
 }
 private enum PL0EcosystemAdapterError: Error { case invalidSourceRange, invalidToken }
 
-func ecosystemGrammar(_ artifact: PL0GrammarArtifact) -> Grammar {
+public func pl0EcosystemGrammar(_ artifact: PL0GrammarArtifact) -> Grammar {
     Grammar(productions: artifact.productions.map { production in
         Production(goal: NonTerminal(name: production.lhs), rule: production.rhs.map { symbol in
             switch symbol {

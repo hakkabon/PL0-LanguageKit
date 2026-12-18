@@ -1,3 +1,4 @@
+import PL0Language
 import Foundation
 import LanguageExperimentProtocol
 import IncrementalParsing
@@ -34,7 +35,7 @@ public extension ParseResult {
     /// is deliberately retained so a saved bundle does not depend on an editor
     /// buffer or a grammar service still being available.
     func experimentRun(
-        snapshot: SourceSnapshot,
+        snapshot: PL0Language.SourceSnapshot,
         documentURI: String,
         grammar: GrammarArtifactIdentity? = nil,
         runID: String? = nil,
@@ -168,7 +169,7 @@ public extension ParseResult {
     }
 
     private func reuseEvidence(
-        snapshot: SourceSnapshot,
+        snapshot: PL0Language.SourceSnapshot,
         semanticReuse: PL0SemanticReuseMetrics?
     ) throws -> ReuseEvidence {
         let lex = metrics.incrementalLexing
