@@ -22,6 +22,9 @@ projection lives in Lexer; and generic LL relocation conformances live in
 LL-Parsing. Every implementation filename in `PL0Language` now begins with
 `PL0`, and a package test enforces that ownership boundary.
 
+Declarations, scopes and references are projected from parser-owned syntax,
+not a parallel semantic token parser. See [syntax and semantic ownership](Docs/SyntaxSemantics.md).
+
 Reference-parser region reuse and recovery replay are supplied by
 LL-Parsing's `LLRegionMemoizer`; PL/0 provides its rule keys and relocation
 conformances without owning the cache algorithm.

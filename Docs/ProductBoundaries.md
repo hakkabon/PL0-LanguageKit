@@ -84,13 +84,10 @@ Compiler, CompilerBridge, PL0Execution, PL0Experiments, CYK, RNGLR and Earley
 Table modules are absent from that build. The three frontend experiment reports
 must continue to have identical observations.
 
-This is a local candidate for **0.17.0**: moved public declarations require new
-imports, so it is not a patch-only release. Publish the kit before updating
-consumer minimums and public lockfiles. ModEdit currently uses a temporary local
-edit; no public tag or remote is changed by the extraction. REPL and Workbench
-can adopt the release by changing their package requirement without changing
-their experiment entry-point source. The semantic and compiler token walkers
-are intentionally unchanged; syntax-driven simplification is the next phase.
+The product split is published as **0.17.0**. Moved declarations require the
+imports above. The subsequent [syntax-driven semantic projection](SyntaxSemantics.md)
+is a separate local candidate for 0.17.1. Bytecode lowering remains the next
+syntax-driven simplification step.
 
 Validated: 100 existing package tests and two new product-boundary tests pass.
 ModEdit's 419-test suite and five focused adapter checks pass. A clean server

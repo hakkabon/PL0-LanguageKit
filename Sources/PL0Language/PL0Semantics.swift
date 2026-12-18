@@ -60,7 +60,7 @@ public struct PL0SemanticReuseMetrics: Sendable, Equatable {
         dependencyInvalidationCount: 0)
 }
 
-/// Parser-independent semantic evidence for one exact prepared document.
+/// Semantic evidence projected from parser-owned syntax for one exact document.
 /// Symbol IDs come from stable lexer token IDs, so unchanged declarations keep
 /// their identity across incremental edits.
 public struct PL0SemanticModel: Sendable {
@@ -171,7 +171,7 @@ public struct PL0SemanticAnalyzer: Sendable {
                      "Semantic input and parse revisions differ")
         precondition(parse.grammarArtifact.fingerprint == prepared.grammarFingerprint,
                      "Semantic input and parse grammars differ")
-        return Analyzer(prepared: prepared, previous: nil).build().model
+        return Analyzer(prepared: prepared, parse: parse, previous: nil).build().model
     }
 }
 
@@ -193,7 +193,7 @@ public struct PL0IncrementalSemanticAnalyzer: Sendable {
         let reusable = prepared.lexMetrics.incremental
             && previous?.grammarFingerprint == prepared.grammarFingerprint
             ? previous : nil
-        let result = Analyzer(prepared: prepared, previous: reusable).build()
+        let result = Analyzer(prepared: prepared, parse: parse, previous: reusable).build()
         previous = result.cache
         return result.model
     }
@@ -240,7 +240,9 @@ private final class Analyzer {
     private let prepared: PL0PreparedFrontend
     private let previous: SemanticCache?
     private let tokens: [PL0Token]
-    private var index = 0
+    private let root: SyntaxNode
+    private let sourceTokens: [SourceRange: PL0Token]
+    private let followingOffsets: [Int: Int]
     private var symbols: [String: PL0Symbol] = [:]
     private var references: [PL0SymbolReference] = []
     private var scopes: [Scope] = []
@@ -253,20 +255,29 @@ private final class Analyzer {
     private var dependencyInvalidationCount = 0
     private var referenceSiteCount = 0
 
-    init(prepared: PL0PreparedFrontend, previous: SemanticCache?) {
+    init(prepared: PL0PreparedFrontend, parse: ParseResult, previous: SemanticCache?) {
         self.prepared = prepared
         self.previous = previous
         tokens = prepared.input.tokens
+        root = parse.root
+        // CST spans end at the last consumed token. Extend scope coverage
+        // through following trivia so a caret before the next token/EOF is
+        // still inside its scope. This is coordinate mapping, not recognition.
+        followingOffsets = Dictionary(uniqueKeysWithValues:
+            zip(tokens, tokens.dropFirst()).map { ($0.range.end, $1.range.location) })
+        // Only authored, parser-retained terminals can introduce bindings.
+        // Synthetic repairs and skipped tokens never become declarations.
+        let retained = Set(parse.syntaxTree.terminals.filter { $0.disposition == .source }.map(\.id))
+        sourceTokens = Dictionary(uniqueKeysWithValues: tokens.filter { retained.contains($0.id) }.map { ($0.range, $0) })
         nextCache = SemanticCache(version: prepared.snapshot.version,
                                   grammarFingerprint: prepared.grammarFingerprint,
                                   declarations: [:], bindings: [:])
     }
 
-    private var current: PL0Token { tokens[min(index, max(0, tokens.count - 1))] }
 
     func build() -> (model: PL0SemanticModel, cache: SemanticCache) {
         guard !tokens.isEmpty else { return (emptyModel(), nextCache) }
-        parseBlock(parent: nil, scopeKey: "root")
+        visit(root)
         for token in tokens {
             if let classification = classification(token.kind) {
                 semanticTokens.append(PL0SemanticToken(
@@ -312,112 +323,54 @@ private final class Analyzer {
                             dependencyInvalidationCount: 0))
     }
 
-    private func parseBlock(parent: Int?, scopeKey: String) {
+    /// Syntax supplies ownership and nesting; this visitor never recognizes
+    /// statements from token order or tries to repair the grammar itself.
+    private func visit(_ node: SyntaxNode) {
+        switch node.kind {
+        case "Block":
+            visitBlock(node, scopeKey: scopeStack.isEmpty ? "root" : "block:\(node.id)")
+        case "ConstDefinition":
+            if let name = node.children.first(where: { $0.kind == "DeclarationName" }),
+               let token = sourceTokens[name.range] {
+                let value = node.children.first(where: { $0.kind == "Number" })
+                    .flatMap { sourceTokens[$0.range] }.flatMap { Int($0.lexeme) }
+                declare(token, kind: .constant, constantValue: value)
+            }
+            for child in node.children where child.kind == "Number" { visit(child) }
+        case "VarDeclaration":
+            for name in node.children where name.kind == "DeclarationName" {
+                if let token = sourceTokens[name.range] { declare(token, kind: .variable) }
+            }
+        case "ProcedureDeclaration":
+            let name = node.children.first(where: { $0.kind == "DeclarationName" })
+                .flatMap { sourceTokens[$0.range] }
+            if let name { declare(name, kind: .procedure) }
+            // Declare before entering the body, preserving recursion, lexical
+            // levels, sequential sibling visibility and stable scope keys.
+            if let body = node.children.first(where: { $0.kind == "Block" }) {
+                visitBlock(body, scopeKey: name?.id ?? "missing-procedure:\(node.id)")
+            }
+        case "AssignmentTarget", "ProcedureReference", "Identifier":
+            guard let token = sourceTokens[node.range], token.kind == .identifier else { return }
+            if node.kind == "AssignmentTarget" { reference(token, required: .variable) }
+            else if node.kind == "ProcedureReference" { reference(token, required: .procedure) }
+            else { reference(token, valueContext: true) }
+        case "Number":
+            if let token = sourceTokens[node.range] { validateInteger(token) }
+        default:
+            for child in node.children { visit(child) }
+        }
+    }
+
+    private func visitBlock(_ node: SyntaxNode, scopeKey: String) {
+        let parent = scopeStack.last
         let scopeID = scopes.count
-        let level = parent.map { scopes[$0].level + 1 } ?? 0
-        scopes.append(Scope(id: scopeID, key: scopeKey,
-                            parentID: parent, level: level,
-                            start: current.range.location,
-                            end: current.range.location))
+        scopes.append(Scope(id: scopeID, key: scopeKey, parentID: parent,
+            level: parent.map { scopes[$0].level + 1 } ?? 0,
+            start: node.range.location, end: followingOffsets[node.range.end] ?? node.range.end))
         scopeStack.append(scopeID)
-        if consume(.const) {
-            repeat {
-                if current.kind == .identifier {
-                    let name = current
-                    advance()
-                    skip(.equal)
-                    let value = current.kind == .number ? Int(current.lexeme) : nil
-                    declare(name, kind: .constant, constantValue: value)
-                    if current.kind == .number {
-                        validateInteger(current)
-                        advance()
-                    }
-                }
-            } while consume(.comma)
-            skip(.semicolon)
-        }
-        if consume(.varKeyword) {
-            repeat {
-                if current.kind == .identifier {
-                    declare(current, kind: .variable)
-                    advance()
-                }
-            } while consume(.comma)
-            skip(.semicolon)
-        }
-        while consume(.procedure) {
-            var procedureID = "scope:\(scopeID):\(current.range.location)"
-            if current.kind == .identifier {
-                procedureID = current.id
-                declare(current, kind: .procedure)
-                advance()
-            }
-            skip(.semicolon)
-            parseBlock(parent: scopeID, scopeKey: procedureID)
-            skip(.semicolon)
-        }
-        parseStatement()
-        scopes[scopeID].end = current.range.location
+        for child in node.children { visit(child) }
         scopeStack.removeLast()
-    }
-
-    private func parseStatement() {
-        switch current.kind {
-        case .identifier:
-            reference(current, required: .variable)
-            advance(); skip(.assign); parseExpression()
-        case .call:
-            advance()
-            if current.kind == .identifier {
-                reference(current, required: .procedure)
-                advance()
-            }
-        case .begin:
-            advance()
-            if current.kind != .end { parseStatement() }
-            while consume(.semicolon) { parseStatement() }
-            skip(.end)
-        case .ifKeyword:
-            advance(); parseCondition(); skip(.then); parseStatement()
-        case .whileKeyword:
-            advance(); parseCondition(); skip(.doKeyword); parseStatement()
-        default: break
-        }
-    }
-
-    private func parseCondition() {
-        if consume(.odd) { parseExpression(); return }
-        parseExpression()
-        if current.kind.isRelationalOperator { advance(); parseExpression() }
-    }
-
-    private func parseExpression() {
-        if current.kind == .plus || current.kind == .minus { advance() }
-        parseTerm()
-        while current.kind == .plus || current.kind == .minus {
-            advance(); parseTerm()
-        }
-    }
-
-    private func parseTerm() {
-        parseFactor()
-        while current.kind == .star || current.kind == .slash {
-            advance(); parseFactor()
-        }
-    }
-
-    private func parseFactor() {
-        if current.kind == .identifier {
-            reference(current, valueContext: true)
-            advance()
-        } else if current.kind == .number {
-            validateInteger(current)
-            advance()
-        } else if consume(.leftParen) {
-            parseExpression(); skip(.rightParen)
-        } else if current.kind != .endOfFile {
-            advance()
-        }
     }
 
     private func declare(_ token: PL0Token, kind: PL0SymbolKind,
@@ -580,16 +533,4 @@ private final class Analyzer {
         }
     }
 
-    private func consume(_ kind: PL0TokenKind) -> Bool {
-        guard current.kind == kind else { return false }
-        advance(); return true
-    }
-
-    private func skip(_ kind: PL0TokenKind) {
-        if current.kind == kind { advance() }
-    }
-
-    private func advance() {
-        if current.kind != .endOfFile { index += 1 }
-    }
 }

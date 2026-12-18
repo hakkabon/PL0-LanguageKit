@@ -49,7 +49,10 @@ struct ReferenceParserTests {
         #expect(result.recoveryActions.contains {
             if case .delete(let token) = $0 { token.lexeme == "123" } else { false }
         })
-        #expect(result.root.outline().components(separatedBy: "Assignment").count - 1 == 2)
+        func assignments(_ node: SyntaxNode) -> Int {
+            (node.kind == "Assignment" ? 1 : 0) + node.children.reduce(0) { $0 + assignments($1) }
+        }
+        #expect(assignments(result.root) == 2)
     }
 
     @Test func expressionRecoveryConsumesGarbageAndKeepsFollowingFactor() {

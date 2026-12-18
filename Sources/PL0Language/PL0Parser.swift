@@ -374,32 +374,48 @@ private final class ReferenceParser {
         var children: [SyntaxNode] = []
         if match(.const) {
             let declarationStart = previous.range.location
+            var definitions: [SyntaxNode] = []
             repeat {
+                let definitionStart = current.range.location
+                var parts: [SyntaxNode] = []
+                if current.kind == .identifier {
+                    parts.append(SyntaxNode(kind: "DeclarationName", range: current.range))
+                }
                 _ = expect(.identifier, message: "Expected a name in constant declaration")
                 _ = expect(.equal, message: "Expected '=' after constant name")
+                if current.kind == .number {
+                    parts.append(SyntaxNode(kind: "Number", range: current.range))
+                }
                 _ = expect(.number, message: "Expected a number as constant value")
+                definitions.append(SyntaxNode(kind: "ConstDefinition", range: range(from: definitionStart), children: parts))
             } while match(.comma)
             _ = expect(.semicolon, message: "Expected ';' after constant declarations")
             children.append(SyntaxNode(kind: "ConstDeclaration",
-                                       range: range(from: declarationStart)))
+                                       range: range(from: declarationStart), children: definitions))
         }
         if match(.varKeyword) {
             let declarationStart = previous.range.location
+            var names: [SyntaxNode] = []
             repeat {
+                if current.kind == .identifier {
+                    names.append(SyntaxNode(kind: "DeclarationName", range: current.range))
+                }
                 _ = expect(.identifier, message: "Expected a name in variable declaration")
             } while match(.comma)
             _ = expect(.semicolon, message: "Expected ';' after variable declarations")
             children.append(SyntaxNode(kind: "VarDeclaration",
-                                       range: range(from: declarationStart)))
+                                       range: range(from: declarationStart), children: names))
         }
         while match(.procedure) {
             let procedureStart = previous.range.location
+            let name = current.kind == .identifier
+                ? SyntaxNode(kind: "DeclarationName", range: current.range) : nil
             _ = expect(.identifier, message: "Expected procedure name")
             _ = expect(.semicolon, message: "Expected ';' before procedure body")
             let body = parseBlock()
             _ = expect(.semicolon, message: "Expected ';' after procedure body")
             children.append(SyntaxNode(kind: "ProcedureDeclaration",
-                                       range: range(from: procedureStart), children: [body]))
+                                       range: range(from: procedureStart), children: (name.map { [$0] } ?? []) + [body]))
         }
         children.append(parseStatement())
         return SyntaxNode(kind: "Block", range: range(from: start), children: children)
@@ -413,15 +429,18 @@ private final class ReferenceParser {
         let start = current.range.location
         switch current.kind {
         case .identifier:
+            let target = SyntaxNode(kind: "AssignmentTarget", range: current.range)
             advance()
             _ = expect(.assign, message: "Expected ':=' after variable name")
             let expression = parseExpression()
             return SyntaxNode(kind: "Assignment", range: range(from: start),
-                              children: [expression])
+                              children: [target, expression])
         case .call:
             advance()
+            let target = current.kind == .identifier
+                ? SyntaxNode(kind: "ProcedureReference", range: current.range) : nil
             _ = expect(.identifier, message: "Expected procedure name after 'call'")
-            return SyntaxNode(kind: "Call", range: range(from: start))
+            return SyntaxNode(kind: "Call", range: range(from: start), children: target.map { [$0] } ?? [])
         case .begin:
             advance()
             var statements: [SyntaxNode] = []
