@@ -24,6 +24,8 @@ LL-Parsing. Every implementation filename in `PL0Language` now begins with
 
 Declarations, scopes and references are projected from parser-owned syntax,
 not a parallel semantic token parser. See [syntax and semantic ownership](Docs/SyntaxSemantics.md).
+Shared CST and recovery projection mechanics belong to Parser; see
+[recovery projection ownership](Docs/RecoveryProjection.md).
 
 Reference-parser region reuse and recovery replay are supplied by
 LL-Parsing's `LLRegionMemoizer`; PL/0 provides its rule keys and relocation

@@ -50,46 +50,12 @@ extension PL0Token: ConcreteSyntaxToken {
 public extension ConcreteSyntaxTree {
     init(root: SyntaxNode, sourceTokens: [PL0Token],
          recoveryActions: [RecoveryAction] = []) {
-        let deletedIDs = Set(recoveryActions.compactMap { action -> String? in
-            if case let .delete(token) = action { return token.id }
-            return nil
-        })
-        var positioned = sourceTokens
-            .filter { !$0.isEndOfInput }
-            .enumerated()
-            .map { index, token in
-                (
-                    CSTTerminal(
-                        id: token.id, kind: token.kind, lexeme: token.lexeme,
-                        range: token.range, position: token.location,
-                        disposition: deletedIDs.contains(token.id)
-                            ? .skipped : .source),
-                    index * 2 + 1
-                )
-            }
-        for (index, action) in recoveryActions.enumerated() {
-            guard case let .insert(kind, offset) = action else { continue }
-            let position = Self.insertionPosition(at: offset, tokens: sourceTokens)
-            positioned.append((
-                CSTTerminal(
-                    id: "missing:\(index):\(kind.rawValue):\(offset)",
-                    kind: kind, lexeme: "",
-                    range: SourceRange(location: offset, length: 0),
-                    position: position, disposition: .missing),
-                index * 2
-            ))
-        }
-        self.init(
-            root: root,
-            terminals: positioned.sorted { lhs, rhs in
-                if lhs.0.range.location != rhs.0.range.location {
-                    return lhs.0.range.location < rhs.0.range.location
-                }
-                if lhs.0.disposition != rhs.0.disposition {
-                    return lhs.0.disposition == .missing
-                }
-                return lhs.1 < rhs.1
-            }.map(\.0))
+        // Parser owns terminal ordering and dispositions; PL/0 supplies only
+        // its identity spelling and compatibility position lookup.
+        self.init(root: root, sourceTokens: sourceTokens,
+                  recoveryActions: recoveryActions,
+                  missingIdentity: { "missing:\($0):\($1.rawValue):\($2)" },
+                  insertionPosition: { Self.insertionPosition(at: $0, tokens: sourceTokens) })
     }
 
     func outline() -> String {
@@ -133,40 +99,15 @@ public extension RecoveryAction {
         }
     }
 
-    var range: SourceRange {
-        switch self {
-        case let .insert(_, offset):
-            SourceRange(location: offset, length: 0)
-        case let .delete(token):
-            token.range
-        }
-    }
-
     var cost: Int { 1 }
 }
 
 public extension RecoveryModel {
     init(actions: [RecoveryAction], expectations: [ParseExpectation],
          diagnostics: [ParseDiagnostic]) {
-        self.init(
-            events: actions.enumerated().map { sequence, action in
-                let offset = action.range.location
-                var expected = expectations
-                    .filter { $0.offset == offset }
-                    .flatMap(\.kinds)
-                if case let .insert(kind, _) = action,
-                   !expected.contains(kind) {
-                    expected.append(kind)
-                }
-                return RecoveryEvent(
-                    id: "\(sequence):\(offset):\(action.summary)",
-                    sequence: sequence, action: action, expected: expected,
-                    diagnosticIDs: diagnostics.filter {
-                        $0.range.location == offset
-                    }.map(\.id),
-                    cost: action.cost)
-            },
-            expectations: expectations)
+        self.init(actions: actions, expectations: expectations, diagnostics: diagnostics,
+                  eventIdentity: { "\($0):\($1.range.location):\($1.summary)" },
+                  actionCost: { $0.cost })
     }
 }
 
