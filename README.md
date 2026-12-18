@@ -107,3 +107,6 @@ Swift 6.1 and macOS 13 or newer are required.
 
 The detailed design notes live in [`Docs/`](Docs/), and the opt-in optimized
 parser benchmark is available through `scripts/benchmark-pl0.sh`.
+
+Semantic models retain their shared navigation index; see
+[semantic query ownership](Docs/SemanticQueries.md).

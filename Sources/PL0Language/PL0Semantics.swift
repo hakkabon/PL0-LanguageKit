@@ -73,10 +73,26 @@ public struct PL0SemanticModel: Sendable {
     public let diagnostics: [ParseDiagnostic]
     public let reuseMetrics: PL0SemanticReuseMetrics
 
-    /// Portable semantic graph consumed by shared definition, reference,
-    /// visibility, rename, and conformance algorithms.
-    public var toolingIndex: ToolingSemanticIndex {
-        ToolingSemanticIndex(
+    /// Immutable projection built once with this model, shared by navigation,
+    /// completion, rename and LSP queries. No lazy mutation crosses actor boundaries.
+    public let toolingIndex: ToolingSemanticIndex
+    // Retain PL/0-only compiler facts without rebuilding them from display detail.
+    private let symbolsByID: [String: PL0Symbol]
+
+    init(version: UInt64, grammarFingerprint: String, symbols: [PL0Symbol],
+         references: [PL0SymbolReference], scopes: [PL0SemanticScope],
+         semanticTokens: [PL0SemanticToken], diagnostics: [ParseDiagnostic],
+         reuseMetrics: PL0SemanticReuseMetrics) {
+        self.version = version
+        self.grammarFingerprint = grammarFingerprint
+        self.symbols = symbols
+        self.references = references
+        self.scopes = scopes
+        self.semanticTokens = semanticTokens
+        self.diagnostics = diagnostics
+        self.reuseMetrics = reuseMetrics
+        symbolsByID = Dictionary(uniqueKeysWithValues: symbols.map { ($0.id, $0) })
+        toolingIndex = ToolingSemanticIndex(
             symbols: symbols.map { symbol in
                 ToolingSymbol(
                     id: .init(symbol.id),
@@ -102,33 +118,19 @@ public struct PL0SemanticModel: Sendable {
     }
 
     public func symbol(id: String) -> PL0Symbol? {
-        symbols.first { $0.id == id }
+        symbolsByID[id]
     }
 
     public func declaration(referencedAt offset: Int) -> PL0Symbol? {
-        guard let reference = references.first(where: {
-            offset >= $0.range.location && offset <= $0.range.end
-        }) else { return nil }
-        return symbol(id: reference.symbolID)
+        // This compatibility API intentionally excludes declaration sites.
+        guard let reference = toolingIndex.reference(at: offset) else { return nil }
+        return symbol(id: reference.symbolID.rawValue)
     }
 
     public func visibleSymbols(at offset: Int) -> [PL0Symbol] {
-        guard var scope = scopes.filter({
-            offset >= $0.range.location && offset <= $0.range.end
-        }).min(by: { $0.range.length < $1.range.length }) else { return [] }
-        var result: [PL0Symbol] = []
-        var names = Set<String>()
-        while true {
-            for id in scope.symbolIDs {
-                guard let symbol = symbol(id: id) else { continue }
-                if names.insert(symbol.name.lowercased()).inserted { result.append(symbol) }
-            }
-            guard let parent = scope.parentID,
-                  let next = scopes.first(where: { $0.id == parent }) else { break }
-            scope = next
-        }
-        return result
+        toolingIndex.visibleSymbols(at: offset).compactMap { symbol(id: $0.id.rawValue) }
     }
+
 }
 
 private extension PL0SymbolKind {
