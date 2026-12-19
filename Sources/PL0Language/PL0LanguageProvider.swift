@@ -70,12 +70,7 @@ public actor PL0ProviderSession: LanguageToolingSession {
         currentText = snapshot.text
         currentAnalysis = analysis
         let parse = analysis.parse
-        let tokens = analysis.semantics.semanticTokens.map { token in
-            LanguageProviderToken(
-                range: token.range.incrementalRange,
-                classification: Self.classification(token.classification),
-                modifiers: token.isDeclaration ? ["declaration"] : [])
-        }
+        let tokens = providerTokens(analysis)
         var diagnostics = parse.diagnostics.map { diagnostic in
             LanguageProviderDiagnostic(
                 id: diagnostic.id,
@@ -209,19 +204,39 @@ public actor PL0ProviderSession: LanguageToolingSession {
         guard let text = currentText, let analysis = currentAnalysis else {
             throw LanguageToolingError.documentNotAnalyzed
         }
-        let map = SourceLineMap(text)
-        let tokens = analysis.semantics.semanticTokens.compactMap { token in
-            Self.semanticTokenType(token.classification).map {
-                ToolingSemanticToken(
-                    range: map.toolingRange(token.range.incrementalRange),
-                    type: $0,
-                    isDeclaration: token.isDeclaration)
-            }
+        // Provider classification names are a public compatibility surface.
+        // Normalize only their three symbol aliases for the standard LSP legend;
+        // classification and declaration modifiers come from the common projection.
+        let aliases = ["symbol.constant": "constant", "symbol.variable": "variable",
+                       "symbol.procedure": "function"]
+        let tokens = providerTokens(analysis).map { token in
+            LanguageProviderToken(range: token.range,
+                classification: aliases[token.classification] ?? token.classification,
+                modifiers: token.modifiers)
         }
         return SemanticTokenEncoder.encode(
-            tokens,
+            tokens, source: text,
             resultID: "pl0:\(analysis.semantics.version):"
                 + analysis.semantics.grammarFingerprint)
+    }
+
+    /// Project authored lexical elements once by the same rules for both consumer
+    /// APIs. Semantic facts supply existing classifications and declaration flags;
+    /// lossless trivia adds comments, including unfinished block comments. Neither
+    /// whitespace nor synthetic recovery terminals become highlighting tokens.
+    private func providerTokens(_ analysis: PL0Analysis) -> [LanguageProviderToken] {
+        let semantics = Dictionary(analysis.semantics.semanticTokens.map { ($0.range, $0) },
+                                   uniquingKeysWith: { first, _ in first })
+        return analysis.prepared.lexed.losslessTokens.compactMap { element in
+            if let token = semantics[element.range] {
+                return LanguageProviderToken(
+                    range: element.range,
+                    classification: Self.classification(token.classification),
+                    modifiers: token.isDeclaration ? ["declaration"] : [])
+            }
+            guard case .trivia(let kind) = element.kind, kind != .whitespace else { return nil }
+            return LanguageProviderToken(range: element.range, classification: "comment")
+        }
     }
 
     public func format(_ snapshot: IncrementalParsing.SourceSnapshot) async throws
@@ -258,19 +273,6 @@ public actor PL0ProviderSession: LanguageToolingSession {
         if kind == .constant { return .constant }
         if kind == .function { return .function }
         return .variable
-    }
-
-    private static func semanticTokenType(
-        _ value: PL0SemanticClassification
-    ) -> ToolingSemanticTokenType? {
-        switch value {
-        case .keyword: .keyword
-        case .number: .number
-        case .operatorToken: .operatorToken
-        case .symbol(.constant): .constant
-        case .symbol(.variable): .variable
-        case .symbol(.procedure): .function
-        }
     }
 
     private static func classification(_ value: PL0SemanticClassification) -> String {

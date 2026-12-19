@@ -37,7 +37,11 @@ conformances without owning the cache algorithm.
 
 Editor-neutral coordinates, completion values, semantic graph queries,
 semantic-token encoding, formatting mechanics, and tooling conformance checks
-are supplied by `Language-Tooling`. PL/0 retains its binding rules, semantic
+are supplied by `Language-Tooling`. Provider analysis and LSP semantic tokens
+share one lossless-token projection with semantic overrides. Comments remain
+visible, and the shared encoder splits multiline comments into UTF-16 LSP ranges;
+the provider's existing `symbol.*` names are normalized only at the LSP boundary.
+PL/0 retains its binding rules, semantic
 classification policy and formatting decisions, while its
 native semantic model projects into the shared tooling graph.
 
