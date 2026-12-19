@@ -1,4 +1,3 @@
-import Foundation
 import IncrementalParsing
 import Lexer
 
@@ -27,14 +26,6 @@ public struct LexResult: Sendable {
     }
 }
 
-struct ScannerOutput {
-    var tokens: [PL0Token]
-    var losslessTokens: [PL0LosslessToken]
-    var diagnostics: [ParseDiagnostic]
-    var scannedEnd: Int
-    var stoppedForConvergence: Bool
-}
-
 /// PL/0 compatibility facade over Lexer's artifact-driven scanner. The rules,
 /// trivia channels, and comment behavior all come from the bundled grammar.
 public struct PL0Lexer: Sendable {
@@ -49,38 +40,11 @@ public struct PL0Lexer: Sendable {
     }
 
     public func tokenize(_ snapshot: IncrementalParsing.SourceSnapshot) -> LexResult {
-        let output = scan(
-            snapshot.text as NSString,
-            from: SourceLocation(offset: 0, line: 1, column: 1),
-            version: snapshot.revision.rawValue)
-        return LexResult(
-            tokens: output.tokens, losslessTokens: output.losslessTokens,
-            diagnostics: output.diagnostics)
-    }
-
-    func scan(_ text: NSString, from initial: SourceLocation, version: UInt64,
-              shouldConverge: ((PL0Token) -> Bool)? = nil) -> ScannerOutput {
-        let scanner: GrammarDrivenLexer
-        do {
-            scanner = try GrammarDrivenLexer(
-                specification: languageKit.artifact.lexicalSpecification)
-        } catch {
-            preconditionFailure("Invalid compiled PL/0 lexical artifact: \(error)")
-        }
-        let output = scanner.scan(
-            text: text as String,
-            from: LexicalPosition(
-                offset: initial.offset, line: initial.line, column: initial.column),
-            revision: version,
-            shouldStopBefore: { token in
-                shouldConverge?(mapToken(token)) ?? false
-            })
-        return ScannerOutput(
-            tokens: output.tokens.map(mapToken),
-            losslessTokens: output.elements.compactMap(mapElement),
-            diagnostics: output.diagnostics.map(mapDiagnostic),
-            scannedEnd: output.scannedEnd,
-            stoppedForConvergence: output.stoppedForConvergence)
+        // A fresh tokenizer has no prior state and performs a full scan. Sessions
+        // retain the same tokenizer type for incremental reuse; both paths use
+        // one scanner configuration and the same typed lexical projection.
+        var tokenizer = PL0IncrementalTokenizer(languageKit: languageKit)
+        return tokenizer.tokenize(snapshot).lexed
     }
 }
 

@@ -8,9 +8,11 @@ depends on an editor application. ModEdit is now one client alongside grammar
 and parser workbenches.
 
 Grammar, lexical rules, trivia, and comment forms are compiled from the same
-BNF resource through `Grammar.compile(source:)` (GrammarParser and shared EBNF lowering). Batch scanning is supplied by Lexer's
-`GrammarDrivenLexer`, and incremental tokenization by
-`GrammarIncrementalTokenizer`. PL/0 retains only a typed projection for its
+BNF resource through `Grammar.compile(source:)` (GrammarParser and shared EBNF
+lowering). Full and incremental tokenization share Lexer's
+`GrammarLanguageTokenizer`: `PL0Lexer` requests a fresh tokenizer for a full
+scan, while language sessions retain it for restart-and-converge reuse.
+PL/0 retains only a typed projection for its
 public token API; it owns no grammar parser, scanner rules, or
 restart/convergence conformances.
 
