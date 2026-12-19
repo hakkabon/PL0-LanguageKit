@@ -76,6 +76,56 @@ public struct PL0PreparedFrontend: Sendable {
 /// Shared PL/0 front end used by every experimental client. Preparation is
 /// separated from parsing so all parser engines can consume one authoritative
 /// source snapshot and tokenization.
+/// One canonical CST cache and only the selected supplementary engine. Native
+/// evidence describes that engine; canonical reuse describes the editing CST.
+struct PL0ParserState: Sendable {
+    enum Supplementary: Sendable {
+        case none
+        case lr(IncrementalLRPL0Parser)
+        case earley(IncrementalEarleyPL0Parser)
+    }
+    let engine: ParserEngine
+    let languageKit: PL0LanguageKit
+    var canonicalCache: ReferenceParserCache?
+    private(set) var supplementary: Supplementary
+
+    init(engine: ParserEngine, languageKit: PL0LanguageKit) {
+        self.engine = engine
+        self.languageKit = languageKit
+        switch engine {
+        case .referenceLL: supplementary = .none
+        case .generatedLR: supplementary = .lr(IncrementalLRPL0Parser(languageKit: languageKit))
+        case .earley: supplementary = .earley(IncrementalEarleyPL0Parser(languageKit: languageKit))
+        }
+    }
+
+    mutating func reset() {
+        canonicalCache = nil
+        switch supplementary {
+        case .none: break
+        case .lr(var parser): parser.reset(); supplementary = .lr(parser)
+        case .earley(var parser): parser.reset(); supplementary = .earley(parser)
+        }
+    }
+
+    mutating func parse(_ input: ParserInput) -> (ParserOutput, ParserDescriptor, ParserAlgorithmArtifact?) {
+        let run = ReferencePL0Parser().parse(input, reusing: canonicalCache)
+        canonicalCache = run.cache
+        switch supplementary {
+        case .none:
+            return (run.output, ReferencePL0Parser().descriptor, nil)
+        case .lr(var parser):
+            let artifact = parser.parse(input)
+            supplementary = .lr(parser)
+            return (run.output, LRPL0Parser(languageKit: languageKit).descriptor, .lr(artifact))
+        case .earley(var parser):
+            let artifact = parser.parse(input)
+            supplementary = .earley(parser)
+            return (run.output, EarleyPL0Parser(languageKit: languageKit).descriptor, .earley(artifact))
+        }
+    }
+}
+
 public struct PL0Frontend: Sendable {
     public let engine: ParserEngine
     public let languageKit: PL0LanguageKit
@@ -109,50 +159,19 @@ public struct PL0Frontend: Sendable {
     public func parse(_ prepared: PL0PreparedFrontend) -> ParseResult {
         precondition(prepared.grammarFingerprint == languageKit.artifact.fingerprint,
                      "Prepared PL/0 input belongs to a different grammar artifact")
-        var cache: ReferenceParserCache?
-        var lrParser = IncrementalLRPL0Parser(languageKit: languageKit)
-        var earleyParser = IncrementalEarleyPL0Parser(languageKit: languageKit)
-        return parse(prepared, parserCache: &cache,
-                     lrParser: &lrParser, earleyParser: &earleyParser)
+        var state = PL0ParserState(engine: engine, languageKit: languageKit)
+        return parse(prepared, state: &state)
     }
 
-    func parse(_ prepared: PL0PreparedFrontend,
-               parserCache: inout ReferenceParserCache?,
-               lrParser: inout IncrementalLRPL0Parser,
-               earleyParser: inout IncrementalEarleyPL0Parser) -> ParseResult {
+    func parse(_ prepared: PL0PreparedFrontend, state: inout PL0ParserState) -> ParseResult {
+        precondition(prepared.grammarFingerprint == languageKit.artifact.fingerprint
+            && state.engine == engine && state.languageKit.artifact.grammarIdentity == languageKit.artifact.grammarIdentity,
+            "Parser state and prepared input must belong to this frontend")
         let snapshot = prepared.snapshot
         let lexed = prepared.lexed
         let clock = ContinuousClock()
         let parseStart = clock.now
-        let descriptor: ParserDescriptor
-        let parsed: ParserOutput
-        let algorithmArtifact: ParserAlgorithmArtifact?
-        switch engine {
-        case .referenceLL:
-            let parser = ReferencePL0Parser()
-            let run = parser.parse(prepared.input,
-                                   reusing: parserCache)
-            parserCache = run.cache
-            descriptor = parser.descriptor
-            parsed = run.output
-            algorithmArtifact = nil
-        case .generatedLR:
-            parserCache = nil
-            let parser = LRPL0Parser(languageKit: languageKit)
-            let input = prepared.input
-            let detailed = lrParser.parse(input)
-            descriptor = parser.descriptor
-            parsed = parser.output(for: detailed, input: input)
-            algorithmArtifact = .lr(detailed)
-        case .earley:
-            parserCache = nil
-            let parser = EarleyPL0Parser(languageKit: languageKit)
-            let input = prepared.input
-            let detailed = earleyParser.parse(input)
-            descriptor = parser.descriptor
-            parsed = parser.output(for: detailed, input: input)
-            algorithmArtifact = .earley(detailed)
-        }
+        let (parsed, descriptor, algorithmArtifact) = state.parse(prepared.input)
         let parseDuration = parseStart.duration(to: clock.now)
         return ParseResult(
             version: snapshot.version, parser: descriptor,
@@ -182,9 +201,7 @@ public struct PL0Frontend: Sendable {
 /// may cancel an awaiting UI task without racing the token cache itself.
 public actor PL0LanguageSession {
     private var tokenizer: PL0IncrementalTokenizer
-    private var parserCache: ReferenceParserCache?
-    private var lrParser: IncrementalLRPL0Parser
-    private var earleyParser: IncrementalEarleyPL0Parser
+    private var parserState: PL0ParserState
     private let frontend: PL0Frontend
     public var languageKit: PL0LanguageKit { frontend.languageKit }
     private var lastPrepared: PL0PreparedFrontend?
@@ -196,8 +213,7 @@ public actor PL0LanguageSession {
     public init(engine: ParserEngine = .referenceLL,
                 languageKit: PL0LanguageKit = .bundled) {
         tokenizer = PL0IncrementalTokenizer(languageKit: languageKit)
-        lrParser = IncrementalLRPL0Parser(languageKit: languageKit)
-        earleyParser = IncrementalEarleyPL0Parser(languageKit: languageKit)
+        parserState = PL0ParserState(engine: engine, languageKit: languageKit)
         frontend = PL0Frontend(engine: engine, languageKit: languageKit)
     }
 
@@ -236,9 +252,7 @@ public actor PL0LanguageSession {
         let nanoseconds = UInt64(max(0, parts.seconds)) &* 1_000_000_000
             &+ UInt64(max(0, parts.attoseconds) / 1_000_000_000)
         if !tokenized.metrics.incremental {
-            parserCache = nil
-            lrParser.reset()
-            earleyParser.reset()
+            parserState.reset()
             semanticAnalyzer.reset()
         }
         let prepared = PL0PreparedFrontend(
@@ -246,8 +260,7 @@ public actor PL0LanguageSession {
             languageKit: frontend.languageKit,
             lexingNanoseconds: nanoseconds, lexMetrics: tokenized.metrics)
         lastPrepared = prepared
-        let result = frontend.parse(prepared, parserCache: &parserCache,
-                                    lrParser: &lrParser, earleyParser: &earleyParser)
+        let result = frontend.parse(prepared, state: &parserState)
         lastParse = result
         lastParseSnapshot = snapshot
         lastAnalysis = nil
@@ -276,9 +289,7 @@ public actor PL0LanguageSession {
 
     public func reset() {
         tokenizer.reset()
-        parserCache = nil
-        lrParser.reset()
-        earleyParser.reset()
+        parserState.reset()
         lastPrepared = nil
         lastParse = nil
         lastParseSnapshot = nil

@@ -113,3 +113,6 @@ Semantic models retain their shared navigation index; see
 
 LR artifacts now come from one native execution; see
 [native LR ownership, measurements and migration](Docs/NativeLRArtifacts.md).
+
+See [parser session state](Docs/ParserState.md) for canonical CST caching,
+selected-engine ownership and reset behavior.
