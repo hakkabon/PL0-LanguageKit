@@ -10,7 +10,7 @@ public struct PL0CompilerSyntaxAdapter: Sendable {
     public init() {}
 
     public func adapt(_ analysis: PL0Analysis) -> EcosystemSyntaxNode {
-        let rangeMap = CompilerRangeMap(analysis.prepared.snapshot.text)
+        let rangeMap = CompilerRangeMap(analysis.prepared.sourceSnapshot.text)
         let structure = adapt(analysis.parse.root, rangeMap: rangeMap)
         let terminals = analysis.parse.syntaxTree.terminals.map { terminal in
             let range = rangeMap.range(terminal.range)

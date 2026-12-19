@@ -1,4 +1,5 @@
 import Foundation
+import IncrementalParsing
 import LanguageExperimentProtocol
 import LanguageTooling
 
@@ -64,7 +65,8 @@ public struct PL0SemanticReuseMetrics: Sendable, Equatable {
 /// Symbol IDs come from stable lexer token IDs, so unchanged declarations keep
 /// their identity across incremental edits.
 public struct PL0SemanticModel: Sendable {
-    public let version: UInt64
+    public let revision: IncrementalParsing.SourceRevision
+    public var version: UInt64 { revision.rawValue }
     public let grammarFingerprint: String
     public let symbols: [PL0Symbol]
     public let references: [PL0SymbolReference]
@@ -79,11 +81,11 @@ public struct PL0SemanticModel: Sendable {
     // Retain PL/0-only compiler facts without rebuilding them from display detail.
     private let symbolsByID: [String: PL0Symbol]
 
-    init(version: UInt64, grammarFingerprint: String, symbols: [PL0Symbol],
+    init(revision: SourceRevision, grammarFingerprint: String, symbols: [PL0Symbol],
          references: [PL0SymbolReference], scopes: [PL0SemanticScope],
          semanticTokens: [PL0SemanticToken], diagnostics: [ParseDiagnostic],
          reuseMetrics: PL0SemanticReuseMetrics) {
-        self.version = version
+        self.revision = revision
         self.grammarFingerprint = grammarFingerprint
         self.symbols = symbols
         self.references = references
@@ -169,7 +171,7 @@ public struct PL0SemanticAnalyzer: Sendable {
 
     public func analyze(_ prepared: PL0PreparedFrontend,
                         parse: ParseResult) -> PL0SemanticModel {
-        precondition(parse.version == prepared.snapshot.version,
+        precondition(parse.revision == prepared.sourceSnapshot.revision,
                      "Semantic input and parse revisions differ")
         precondition(parse.grammarArtifact.fingerprint == prepared.grammarFingerprint,
                      "Semantic input and parse grammars differ")
@@ -188,7 +190,7 @@ public struct PL0IncrementalSemanticAnalyzer: Sendable {
     public mutating func analyze(
         _ prepared: PL0PreparedFrontend, parse: ParseResult
     ) -> PL0SemanticModel {
-        precondition(parse.version == prepared.snapshot.version,
+        precondition(parse.revision == prepared.sourceSnapshot.revision,
                      "Semantic input and parse revisions differ")
         precondition(parse.grammarArtifact.fingerprint == prepared.grammarFingerprint,
                      "Semantic input and parse grammars differ")
@@ -220,7 +222,7 @@ private struct BindingCache: Sendable {
 }
 
 private struct SemanticCache: Sendable {
-    let version: UInt64
+    let revision: SourceRevision
     let grammarFingerprint: String
     var declarations: [String: DeclarationSignature]
     var bindings: [String: BindingCache]
@@ -271,7 +273,7 @@ private final class Analyzer {
         // Synthetic repairs and skipped tokens never become declarations.
         let retained = Set(parse.syntaxTree.terminals.filter { $0.disposition == .source }.map(\.id))
         sourceTokens = Dictionary(uniqueKeysWithValues: tokens.filter { retained.contains($0.id) }.map { ($0.range, $0) })
-        nextCache = SemanticCache(version: prepared.snapshot.version,
+        nextCache = SemanticCache(revision: prepared.sourceSnapshot.revision,
                                   grammarFingerprint: prepared.grammarFingerprint,
                                   declarations: [:], bindings: [:])
     }
@@ -289,7 +291,7 @@ private final class Analyzer {
         }
         semanticTokens.sort { $0.range.location < $1.range.location }
         let model = PL0SemanticModel(
-            version: prepared.snapshot.version,
+            revision: prepared.sourceSnapshot.revision,
             grammarFingerprint: prepared.grammarFingerprint,
             symbols: symbols.values.sorted {
                 $0.declarationRange.location < $1.declarationRange.location
@@ -304,7 +306,7 @@ private final class Analyzer {
             diagnostics: diagnostics,
             reuseMetrics: PL0SemanticReuseMetrics(
                 incremental: previous != nil,
-                baseVersion: previous?.version,
+                baseVersion: previous?.revision.rawValue,
                 reusedSymbolCount: reusedSymbolCount,
                 rebuiltSymbolCount: max(0, symbols.count - reusedSymbolCount),
                 reusedReferenceCount: reusedReferenceCount,
@@ -314,12 +316,12 @@ private final class Analyzer {
     }
 
     private func emptyModel() -> PL0SemanticModel {
-        PL0SemanticModel(version: prepared.snapshot.version,
+        PL0SemanticModel(revision: prepared.sourceSnapshot.revision,
                          grammarFingerprint: prepared.grammarFingerprint,
                          symbols: [], references: [], scopes: [],
                          semanticTokens: [], diagnostics: [],
                          reuseMetrics: previous == nil ? .full : PL0SemanticReuseMetrics(
-                            incremental: true, baseVersion: previous?.version,
+                            incremental: true, baseVersion: previous?.revision.rawValue,
                             reusedSymbolCount: 0, rebuiltSymbolCount: 0,
                             reusedReferenceCount: 0, rebuiltReferenceCount: 0,
                             dependencyInvalidationCount: 0))

@@ -1,4 +1,5 @@
 import Foundation
+import IncrementalParsing
 import Lexer
 
 struct PL0LexicalProjection: GrammarLexicalProjection {
@@ -44,10 +45,14 @@ public struct PL0Lexer: Sendable {
     }
 
     public func tokenize(_ snapshot: SourceSnapshot) -> LexResult {
+        tokenize(snapshot.canonical)
+    }
+
+    public func tokenize(_ snapshot: IncrementalParsing.SourceSnapshot) -> LexResult {
         let output = scan(
             snapshot.text as NSString,
             from: SourceLocation(offset: 0, line: 1, column: 1),
-            version: snapshot.version)
+            version: snapshot.revision.rawValue)
         return LexResult(
             tokens: output.tokens, losslessTokens: output.losslessTokens,
             diagnostics: output.diagnostics)

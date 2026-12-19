@@ -7,14 +7,13 @@ extension SourceRange {
     }
 
     public var incrementalRange: IncrementalParsing.SourceRange {
-        .init(location: location, length: length)
+        self
     }
 }
 
 extension SourceSnapshot {
-    /// Builds the PL/0 compatibility snapshot used by existing clients. A
-    /// multi-edit transition deliberately omits the legacy single-edit hint,
-    /// causing the tokenizer to take its safe full-scan path.
+    /// Compatibility view for older callers. A batch has no single-edit hint;
+    /// the canonical session retains and forwards the complete SourceChange.
     public init(_ snapshot: IncrementalParsing.SourceSnapshot) {
         self.init(version: snapshot.revision.rawValue, text: snapshot.text)
     }
@@ -36,7 +35,7 @@ extension SourceSnapshot {
     }
 
     public var incrementalSnapshot: IncrementalParsing.SourceSnapshot {
-        .init(text: text, revision: .init(version))
+        canonical
     }
 }
 

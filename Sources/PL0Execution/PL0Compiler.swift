@@ -36,6 +36,10 @@ public struct PL0Compiler: Sendable {
     }
 
     public func compile(_ snapshot: PL0Language.SourceSnapshot) throws -> PL0Program {
+        try compile(snapshot.canonical)
+    }
+
+    public func compile(_ snapshot: IncrementalParsing.SourceSnapshot) throws -> PL0Program {
         try compile(frontend.prepare(snapshot))
     }
 
@@ -55,8 +59,8 @@ public struct PL0Compiler: Sendable {
     }
 
     public func compileArtifacts(_ analysis: PL0Analysis) throws -> PL0CompilationArtifacts {
-        guard analysis.parse.version == analysis.prepared.snapshot.version,
-              analysis.semantics.version == analysis.prepared.snapshot.version else {
+        guard analysis.parse.revision == analysis.prepared.sourceSnapshot.revision,
+              analysis.semantics.revision == analysis.prepared.sourceSnapshot.revision else {
             throw PL0CompilationError.semantic(message: "Compiler analysis revisions differ", range: .zero)
         }
         try frontend.languageKit.artifact.requireFingerprint(analysis.parse.grammarArtifact.fingerprint)

@@ -95,14 +95,14 @@ public actor PL0EcosystemParserSession {
     /// common comparison boundary; it never lexes or reconstructs source.
     public func compare(_ prepared: PL0PreparedFrontend) throws -> EcosystemParserComparison {
         try languageKit.artifact.requireFingerprint(prepared.grammarFingerprint)
-        let snapshot = prepared.snapshot
+        let snapshot = prepared.sourceSnapshot
         let stream = try PL0EcosystemTokenStream(prepared.input)
         let grammar = pl0EcosystemGrammar(languageKit.artifact)
         let engines = EcosystemParserEngine.allCases.map {
             run($0, grammar: grammar, stream: stream)
         }
         return EcosystemParserComparison(
-            revision: snapshot.version,
+            revision: snapshot.revision.rawValue,
             grammarFingerprint: languageKit.artifact.fingerprint,
             sourceFingerprint: StableFingerprint.fnv1a64(snapshot.text),
             engines: engines)

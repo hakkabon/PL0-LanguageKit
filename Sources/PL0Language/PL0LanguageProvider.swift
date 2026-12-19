@@ -226,7 +226,7 @@ public actor PL0ProviderSession: LanguageToolingSession {
 
     public func format(_ snapshot: IncrementalParsing.SourceSnapshot) async throws
         -> String {
-        try await session.format(PL0Language.SourceSnapshot(snapshot))
+        try await session.format(snapshot)
     }
 
     private static func parserEvidence(_ parse: ParseResult)

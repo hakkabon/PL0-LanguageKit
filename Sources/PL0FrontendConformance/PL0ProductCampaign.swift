@@ -164,7 +164,7 @@ public enum PL0ProductCampaign {
 
     private static func execute(_ definition: Definition) async throws -> Execution {
         let session = PL0LanguageSession(engine: definition.engine)
-        let initial = PL0Language.SourceSnapshot(version: 1, text: definition.source)
+        let initial = IncrementalParsing.SourceSnapshot(text: definition.source, revision: .init(1))
         guard let edit = definition.edit else {
             return .init(source: definition.source,
                          analysis: await session.analyze(initial))
@@ -175,23 +175,17 @@ public enum PL0ProductCampaign {
             throw IncrementalMeasurementError.invalidReport(
                 "PL/0 campaign edit anchor was not found for \(definition.scenario.id)")
         }
-        let changedSource = (definition.source as NSString).replacingCharacters(
-            in: range, with: edit.replacement)
-        let changed = PL0Language.SourceSnapshot(
-            version: 2,
-            text: changedSource,
-            edit: .init(
-                baseVersion: 1,
-                replacedRange: .init(location: range.location, length: range.length),
-                replacementLength: edit.replacement.utf16.count))
-        return .init(source: changedSource,
-                     analysis: await session.analyze(changed))
+        let change = try IncrementalParsing.SourceEdit(baseRevision: initial.revision,
+            range: .init(location: range.location, length: range.length),
+            replacement: edit.replacement).applying(to: initial)
+        return .init(source: change.after.text,
+                     analysis: await session.analyze(change.after, change: change))
     }
 
     private static func cleanAnalysis(source: String, engine: ParserEngine) async throws
         -> PL0Analysis {
         let session = PL0LanguageSession(engine: engine)
-        return await session.analyze(.init(version: 2, text: source))
+        return await session.analyze(IncrementalParsing.SourceSnapshot(text: source, revision: .init(2)))
     }
 
     private static func evidence(for analysis: PL0Analysis, target: EvidenceTarget)

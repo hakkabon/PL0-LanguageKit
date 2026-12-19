@@ -146,7 +146,8 @@ public typealias ParseMetrics = PL0ParseMetrics
 /// artifacts while its syntax, diagnostics, recovery and reuse values are
 /// specializations of shared parser products.
 public struct PL0ParseResult: Sendable, Equatable {
-    public let version: UInt64
+    public let revision: SourceRevision
+    public var version: UInt64 { revision.rawValue }
     public let parser: ParserDescriptor
     public let grammarArtifact: GrammarArtifactIdentity
     public let tokens: [PL0Token]
@@ -170,7 +171,7 @@ public struct PL0ParseResult: Sendable, Equatable {
         recovery: RecoveryModel, metrics: ParseMetrics,
         algorithmArtifact: ParserAlgorithmArtifact? = nil
     ) {
-        self.version = version
+        self.revision = SourceRevision(version)
         self.parser = parser
         self.grammarArtifact = grammarArtifact
         self.tokens = tokens

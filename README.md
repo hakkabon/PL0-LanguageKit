@@ -116,3 +116,6 @@ LR artifacts now come from one native execution; see
 
 See [parser session state](Docs/ParserState.md) for canonical CST caching,
 selected-engine ownership and reset behavior.
+
+Prepared input and analysis use the platform source contracts; see
+[canonical source contracts and legacy adapters](Docs/CanonicalSourceContracts.md).

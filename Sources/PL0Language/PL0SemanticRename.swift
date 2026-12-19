@@ -1,4 +1,5 @@
 import Foundation
+import IncrementalParsing
 import LanguageTooling
 
 /// Rename is an explicit, infrequent operation: verify its proposed source with
@@ -9,7 +10,7 @@ enum PL0SemanticRename {
                       languageKit: PL0LanguageKit) async throws -> [ToolingTextEdit] {
         let index = analysis.semantics.toolingIndex
         guard let symbol = index.symbol(at: offset) else { throw ToolingRenameError("No bound PL/0 symbol at this position") }
-        let lexical = PL0Lexer(languageKit: languageKit).tokenize(.init(version: 1, text: newName))
+        let lexical = PL0Lexer(languageKit: languageKit).tokenize(IncrementalParsing.SourceSnapshot(text: newName, revision: .init(1)))
         let significant = lexical.tokens.filter { $0.kind != .endOfFile }
         guard lexical.diagnostics.isEmpty, significant.count == 1,
               significant[0].kind == .identifier, significant[0].lexeme == newName else {
@@ -25,7 +26,7 @@ enum PL0SemanticRename {
                                                        with: edit.replacement) as NSString
         }
         let verifier = PL0LanguageSession(languageKit: languageKit)
-        let result = await verifier.analyze(SourceSnapshot(version: 1, text: candidate as String))
+        let result = await verifier.analyze(IncrementalParsing.SourceSnapshot(text: candidate as String, revision: .init(1)))
         guard result.parse.diagnostics.isEmpty, result.semantics.diagnostics.isEmpty else {
             throw ToolingRenameError("The new name conflicts with an existing declaration or binding")
         }

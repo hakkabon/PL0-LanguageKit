@@ -1,4 +1,5 @@
 import Foundation
+import IncrementalParsing
 import LanguageToolingFormatting
 
 public enum PL0FormatterError: Error, Sendable, Equatable, CustomStringConvertible {
@@ -29,7 +30,7 @@ public struct PL0Formatter: Sendable {
     }
 
     public func format(_ source: String) throws -> String {
-        try format(frontend.prepare(SourceSnapshot(version: 0, text: source)))
+        try format(frontend.prepare(IncrementalParsing.SourceSnapshot(text: source)))
     }
 
     public func format(_ prepared: PL0PreparedFrontend) throws -> String {
