@@ -30,6 +30,9 @@ public struct LRTraceEvent: Sendable, Equatable, Identifiable {
     public let stackDepth: Int
 }
 public struct LRParseArtifact: Sendable, Equatable {
+    /// Execution status distinguishes syntax rejection, conflicts and budget
+    /// exhaustion. Editing diagnostics still come from the reference CST path.
+    public let outcome: LRRuntimeOutcome
     public let recognition: GrammarRecognition
     public let root: SyntaxNode?
     public let trace: [LRTraceEvent]
@@ -69,7 +72,8 @@ public struct LRPL0Parser: PL0ParserProtocol {
     public init(languageKit: PL0LanguageKit = .bundled) { self.languageKit = languageKit }
     public func recognize(_ input: ParserInput) -> GrammarRecognition { parseDetailed(input).recognition }
     public func parseDetailed(_ input: ParserInput) -> LRParseArtifact {
-        EcosystemPL0Engines.lr(input, languageKit: languageKit)
+        var parser = IncrementalLRPL0Parser(languageKit: languageKit)
+        return parser.parse(input)
     }
     public func parse(_ input: ParserInput) -> ParserOutput { output(for: parseDetailed(input), input: input) }
     func output(for detailed: LRParseArtifact, input: ParserInput) -> ParserOutput {
@@ -94,39 +98,72 @@ public struct EarleyPL0Parser: PL0ParserProtocol {
     }
 }
 
-/// Native LR checkpoint session. The ecosystem parse projection remains the
-/// source-positioned tree adapter, while reuse evidence comes only from
-/// LR-Parsing's real stack runtime.
+/// Both cold and warm LR artifacts project this one native execution. The
+/// reference parser remains responsible for the separate editing CST/recovery.
 public struct IncrementalLRPL0Parser: Sendable {
     private let runtime = LRIncrementalRuntime()
     private let table: LRRuntimeTable
-    private let languageKit: PL0LanguageKit
-    public init(languageKit: PL0LanguageKit = .bundled) {
-        self.languageKit = languageKit
+    private let stepLimit: Int?
+
+    public init(languageKit: PL0LanguageKit = .bundled, stepLimit: Int? = nil) {
+        self.stepLimit = stepLimit
         table = LR_Parsing.LRParser(
             grammar: pl0EcosystemGrammar(languageKit.artifact), algorithm: .slr)
             .incrementalRuntimeTable()
     }
+
     public mutating func parse(_ input: ParserInput) -> LRParseArtifact {
-        let next = input.tokens.filter { $0.kind != .endOfFile }
-            .map { $0.kind.grammarName }
-        let native = runtime.parse(next, table: table)
-        let result = EcosystemPL0Engines.lr(input, languageKit: languageKit)
-        guard native.resumedAtToken > 0 else {
-            return LRParseArtifact(
-                recognition: result.recognition, root: result.root,
-                trace: result.trace, reusedTokenCount: 0,
+        do {
+            let stream = try PL0EcosystemTokenStream(input)
+            let sourceMap = try ParseRecoverySourceMap(
+                originalTokenRanges: stream.tokens.map(\.range),
+                endOfInputOffset: stream.source.utf16.count)
+            let native = runtime.parse(stream.tokens.map { $0.kind.grammarName }, table: table,
+                stepLimit: stepLimit ?? table.recommendedStepLimit(tokenCount: stream.count))
+            let result = native.result
+            let root = try result.tree?.syntaxTree(sourceMap: sourceMap) {
+                PL0TokenKind(grammarName: $0)?.rawValue ?? $0
+            }
+            var trace = result.frames.enumerated().map { index, frame in
+                let action: LRTraceAction = switch frame.kind {
+                case .shift: .shift
+                case .reduce: .reduce
+                case .accept: .accept
+                case .unknown, .error, .recovery, .conflict, .limit: .error
+                }
+                return LRTraceEvent(id: index + 1, action: action,
+                    tokenIndex: frame.tokenIndex ?? 0, state: frame.state,
+                    detail: frame.action, stackDepth: frame.stateStackDepth)
+            }
+            if native.resumedAtToken > 0 {
+                let checkpoint = result.checkpoints.first { $0.tokenIndex == native.resumedAtToken }
+                trace.insert(LRTraceEvent(id: 0, action: .reuse, tokenIndex: native.resumedAtToken,
+                    state: checkpoint?.states.last ?? 0, detail: "native LR stack checkpoint",
+                    stackDepth: native.reusedStateCount), at: 0)
+            }
+            let consumed = result.frames.lazy.filter { $0.kind == .shift }
+                .compactMap { $0.tokenIndex.map { $0 + 1 } }.max() ?? 0
+            return LRParseArtifact(outcome: result.outcome,
+                recognition: GrammarRecognition(accepted: result.outcome == .accepted,
+                    consumedTokenCount: consumed, configurationCount: result.frames.count,
+                    maximumFrontierSize: result.frames.lazy.map(\.stateStackDepth).max() ?? 0),
+                root: root, trace: trace, reusedTokenCount: native.resumedAtToken,
                 incrementalEvidence: native.evidence)
+        } catch {
+            // Invalid source coordinates cannot be repaired by inventing spans.
+            // Discard resident state before the next authoritative execution.
+            runtime.reset()
+            let message = String(describing: error)
+            return LRParseArtifact(outcome: .rejected(message: message, expected: []),
+                recognition: GrammarRecognition(accepted: false, consumedTokenCount: 0,
+                    configurationCount: 0, maximumFrontierSize: 0), root: nil,
+                trace: [LRTraceEvent(id: 0, action: .error, tokenIndex: 0, state: 0,
+                    detail: message, stackDepth: 0)], reusedTokenCount: 0,
+                incrementalEvidence: .init(strategy: .fallback,
+                    fallback: .init(code: "pl0.lr.invalidProjectionInput", detail: message)))
         }
-        let reuse = LRTraceEvent(
-            id: 0, action: .reuse, tokenIndex: native.resumedAtToken,
-            state: native.result.checkpoints.last?.states.last ?? 0,
-            detail: "native LR stack checkpoint", stackDepth: native.reusedStateCount)
-        return LRParseArtifact(recognition: result.recognition, root: result.root,
-            trace: [reuse] + reidentified(result.trace),
-            reusedTokenCount: native.resumedAtToken,
-            incrementalEvidence: native.evidence)
     }
+
     public mutating func reset() { runtime.reset() }
 }
 
@@ -163,28 +200,6 @@ public struct IncrementalEarleyPL0Parser: Sendable {
 }
 
 private enum EcosystemPL0Engines {
-    static func lr(_ input: ParserInput, languageKit: PL0LanguageKit) -> LRParseArtifact {
-        do {
-            let stream = try PL0EcosystemTokenStream(input)
-            let parser = LR_Parsing.LRParser(
-                grammar: pl0EcosystemGrammar(languageKit.artifact), algorithm: .slr)
-            let outcome = try parser.parseOutcome(
-                stream: stream, recovery: LR_Parsing.RecoveryPolicy.none,
-                tracing: true)
-            let trace = outcome.trace.compactMap(projectLRTrace)
-            let shifted = trace.filter { $0.action == LRTraceAction.shift }
-            let consumed = shifted.map { $0.tokenIndex }.max().map { $0 + 1 } ?? 0
-            let maximumStack = outcome.trace.map { $0.stack.count }.max() ?? 0
-            return LRParseArtifact(
-                recognition: GrammarRecognition(accepted: outcome.status == Parser.ParseStatus.accepted,
-                    consumedTokenCount: consumed, configurationCount: outcome.trace.count,
-                    maximumFrontierSize: maximumStack),
-                root: outcome.tree.flatMap { projectTree($0, source: stream.source, tokens: stream.tokens) },
-                trace: trace, reusedTokenCount: 0,
-                incrementalEvidence: .init(strategy: .full))
-        } catch { return rejectedLR(String(describing: error)) }
-    }
-
     static func earley(_ input: ParserInput, languageKit: PL0LanguageKit) -> EarleyParseArtifact {
         do {
             let stream = try PL0EcosystemTokenStream(input)
@@ -241,13 +256,7 @@ private enum EcosystemPL0Engines {
             incrementalEvidence: evidence)
     }
 
-    private static func rejectedLR(_ message: String) -> LRParseArtifact {
-        LRParseArtifact(recognition: GrammarRecognition(accepted: false,
-            consumedTokenCount: 0, configurationCount: 1, maximumFrontierSize: 0), root: nil,
-            trace: [LRTraceEvent(id: 0, action: .error, tokenIndex: 0, state: 0,
-                                 detail: message, stackDepth: 0)], reusedTokenCount: 0,
-            incrementalEvidence: .init(strategy: .full))
-    }
+
 }
 
 public struct PL0EcosystemTokenStream: TokenStream {
@@ -282,37 +291,6 @@ public func pl0EcosystemGrammar(_ artifact: PL0GrammarArtifact) -> Grammar {
     }, start: NonTerminal(name: artifact.startSymbol), lexicalTokens: [:])
 }
 
-private func projectLRTrace(_ event: LRParserTraceEvent) -> LRTraceEvent? {
-    let action: LRTraceAction
-    switch event.kind {
-    case .shift: action = .shift
-    case .reduce: action = .reduce
-    case .accept: action = .accept
-    case .error, .recovery: action = .error
-    case .start, .inspect: return nil
-    }
-    return LRTraceEvent(id: event.step, action: action, tokenIndex: event.tokenIndex,
-        state: event.state.index, detail: event.description, stackDepth: event.stack.count)
-}
-
-private func projectTree(_ tree: Parser.ParseTree, source: String,
-                         tokens: [PL0Token]) -> SyntaxNode? {
-    switch tree {
-    case .empty:
-        return nil
-    case .leaf(let range):
-        let span = sourceRange(range, in: source)
-        let kind = tokens.first { $0.range == span }?.kind.rawValue ?? "Token"
-        return SyntaxNode(kind: kind, range: span)
-    case .node(let nonterminal, let children):
-        let projected = children.compactMap {
-            projectTree($0, source: source, tokens: tokens)
-        }
-        return SyntaxNode(kind: nonterminal.name,
-                          range: nodeRange(projected), children: projected)
-    }
-}
-
 private func projectEarleyTrace(_ snapshot: Parser.ParseForestSnapshot?,
                                 accepted: Bool) -> [EarleyTraceEvent] {
     guard let snapshot else { return [] }
@@ -342,18 +320,4 @@ private func reconstructedSource(_ tokens: [PL0Token]) -> String {
         units.replaceSubrange(token.range.location..<(token.range.location + lexeme.count), with: lexeme)
     }
     return String(decoding: units, as: UTF16.self)
-}
-private func sourceRange(_ range: Range<String.Index>, in source: String) -> SourceRange {
-    let lower = range.lowerBound.utf16Offset(in: source)
-    let upper = range.upperBound.utf16Offset(in: source)
-    return SourceRange(location: lower, length: max(0, upper - lower))
-}
-private func nodeRange(_ children: [SyntaxNode]) -> SourceRange {
-    guard let first = children.first, let last = children.last else { return SourceRange(location: 0, length: 0) }
-    return SourceRange(location: first.range.location, length: max(0, last.range.end - first.range.location))
-}
-private func reidentified(_ trace: [LRTraceEvent]) -> [LRTraceEvent] {
-    trace.enumerated().map { index, event in LRTraceEvent(id: index + 1,
-        action: event.action, tokenIndex: event.tokenIndex, state: event.state,
-        detail: event.detail, stackDepth: event.stackDepth) }
 }

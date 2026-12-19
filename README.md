@@ -110,3 +110,6 @@ parser benchmark is available through `scripts/benchmark-pl0.sh`.
 
 Semantic models retain their shared navigation index; see
 [semantic query ownership](Docs/SemanticQueries.md).
+
+LR artifacts now come from one native execution; see
+[native LR ownership, measurements and migration](Docs/NativeLRArtifacts.md).
