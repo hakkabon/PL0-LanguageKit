@@ -8,7 +8,7 @@ depends on an editor application. ModEdit is now one client alongside grammar
 and parser workbenches.
 
 Grammar, lexical rules, trivia, and comment forms are compiled from the same
-BNF resource by `GrammarParser`. Batch scanning is supplied by Lexer's
+BNF resource through `Grammar.compile(source:)` (GrammarParser and shared EBNF lowering). Batch scanning is supplied by Lexer's
 `GrammarDrivenLexer`, and incremental tokenization by
 `GrammarIncrementalTokenizer`. PL/0 retains only a typed projection for its
 public token API; it owns no grammar parser, scanner rules, or

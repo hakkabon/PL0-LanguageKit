@@ -103,19 +103,14 @@ public struct PL0LanguageKit: Sendable, Equatable {
 
     public static func compile(source: String, revision: UInt64 = 1,
                                artifactID: String = artifactID) throws -> PL0LanguageKit {
-        let parser = GrammarParser(grammar: source)
-        let syntaxTree = parser.parse()
-        guard parser.diagnostics.isEmpty else {
-            throw PL0LanguageKitError.malformedProduction(
-                parser.diagnostics.map(\.description).joined(separator: "; "))
+        // Grammar owns notation parsing and lowering; this kit owns typed bindings.
+        let grammar: Grammar
+        do {
+            grammar = try Grammar.compile(source: source)
+        } catch let error as GrammarSourceCompilationError {
+            throw PL0LanguageKitError.malformedProduction(error.description)
         }
-        let specification = parser.lexicalSpecification
-        let converter = StandardNotation()
-        let converted = converter.rewriteToStandardNotation(syntax: syntaxTree)
-        let grammar = Grammar(
-            productions: converted.0,
-            start: NonTerminal(name: converted.start),
-            lexicalTokens: converted.lexical)
+        let specification = grammar.lexicalSpecification
 
         let typedNames = Set(PL0TokenKind.grammarTerminals.map(\.grammarName))
         let declaredNames = Set(specification.significantRules.map(\.name))
@@ -143,9 +138,7 @@ public struct PL0LanguageKit: Sendable, Equatable {
             for symbol in production.rule {
                 switch symbol {
                 case .terminal(let terminal):
-                    guard let name = grammar.lexicalTokens.first(where: {
-                        $0.value == terminal && declaredNames.contains($0.key)
-                    })?.key else {
+                    guard let name = grammar.significantTokenName(for: terminal) else {
                         throw PL0LanguageKitError.unknownSymbol(
                             production: production.goal.name,
                             symbol: terminal.description)
