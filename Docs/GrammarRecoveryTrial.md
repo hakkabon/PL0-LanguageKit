@@ -178,7 +178,7 @@ Permanent `RecoveredCSTParityTests` establish:
 - The same projection in recovery mode on the 21 valid-source corpus entries.
 - A deletion campaign over all five shared mutation seeds: **39 matching-repair
   cases** have exact CST and semantic parity, **30** remain incomplete with no
-  complete analysis input (16 now provide separate partial analysis), and
+  complete analysis input (17 now provide separate partial analysis), and
   **8** complete using different repair policies.
   The last category is reported separately; equality is never manufactured by
   changing either result or dropping semantic evidence.
@@ -214,7 +214,8 @@ The PL/0 trial exposes `partialAnalysis` only when:
   independent repair edits.
 - Every hole is an Expression, Term or Factor in an authored assignment RHS or
   a condition with an authored `odd` predicate or relational operator, or an
-  AssignmentTarget immediately before an authored `:=` and a supported RHS.
+  AssignmentTarget immediately before an authored `:=` and a supported RHS, or
+  a ConstantName before an authored `=` and numeric value.
 - A condition also requires the enclosing authored `if`/`then` or `while`/`do`
   frame. A missing whole condition or operator does not establish a value frame.
 - Value provenance propagates only through existing arithmetic grammar roles,
@@ -226,7 +227,7 @@ The PL/0 trial exposes `partialAnalysis` only when:
   projection accepts the remaining grammar derivation.
 
 The partial CST contains zero-width recovered `MissingExpression`, `MissingTerm`
-or `MissingFactor` nodes (and `MissingAssignmentTarget` for an absent target),
+or `MissingFactor` nodes (plus `MissingAssignmentTarget` or `MissingConstantName` for absent names),
 and no synthetic identifier or number terminals. The existing `PL0SemanticAnalyzer`
 builds declarations, scopes, references and navigation from retained source just
 as before. Authored operands, operators and following statements remain source
@@ -377,6 +378,37 @@ scope, semantic-token and query checks against the independent reference;
 diagnostic expectations use source-based goldens because the reference can
 mistake an RHS constant for an assignment target. Its behavior is not rewritten
 to manufacture parity.
+
+## Missing constant names
+
+`ConstDefinition ::= ConstantName EQUAL NUMBER` now names its required identifier
+role with `ConstantName ::= IDENTIFIER`. The accepted language is unchanged;
+valid canonical CSTs still use the existing DeclarationName leaf. The native
+grammar artifact now has 20 nonterminals and 45 productions.
+
+For `const =3; var x; begin x:=n end.`, existing shared LL recovery preserves
+ConstantName as a hole and parses the authored equality, numeric value, and
+subsequent syntax normally. Projection produces a zero-width recovered
+`MissingConstantName` at `=`. It is not a DeclarationName, so the existing
+semantic visitor registers no symbol for it. The Number remains source syntax;
+`x` remains navigable and `n` remains an unresolved reference. No value or
+identifier is synthesized. Compilation remains blocked.
+
+Eligibility requires both the authored equality and numeric value. Missing
+values, declaration keywords, or independent repair edits do not become
+supported by this increment. Other already-supported holes may coexist. Tests
+cover first/later/multiple unnamed constants, valid neighboring constants,
+procedure scopes, Unicode/CRLF, exact original token identity, diagnostics,
+navigation, and restoring a real name in a later revision. The independent
+reference semantic facts and queries remain compared. The full suite passes
+**192 tests**, including valid-source CST/semantic parity, execution and mutation
+campaigns.
+
+The deletion campaign now has **39 matching complete repairs, 30 incomplete
+cases (17 with partial analysis), and 8 differing policies**. Thirteen incomplete
+cases remain outside partial adoption. No LL-Parsing, Parser, semantic analyzer,
+or production-editor changes were required: this is a grammar role plus a small
+projection and eligibility extension.
 
 The partial-analysis work uses optional provenance capture and a narrow kit
 projection/eligibility check. It adds no new tree framework, binding implementation, source scanner or

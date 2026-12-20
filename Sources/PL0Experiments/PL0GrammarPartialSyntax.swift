@@ -3,10 +3,12 @@ import PL0Language
 
 /// Eligibility follows parser-owned rule slots. Arithmetic holes require an
 /// authored assignment, or a condition with an authored predicate/operator and
-/// clause delimiter. No source recognizer guesses a missing value or operator.
+/// clause delimiter. Declaration-name holes require an authored equality and
+/// numeric value. No source recognizer guesses a missing name, value or operator.
 enum TrialPartialSyntax {
     private enum Context {
         case assignmentTarget
+        case constantName
         case arithmetic(followers: [PL0TokenKind])
         case condition(follower: PL0TokenKind)
     }
@@ -24,6 +26,8 @@ enum TrialPartialSyntax {
             case .leaf(.hole(let rule, let index)):
                 guard tokens.indices.contains(index) else { return false }
                 switch context {
+                case .constantName:
+                    guard rule.name == "ConstantName", tokens[index].kind == .equal else { return false }
                 case .assignmentTarget:
                     guard rule.name == "AssignmentTarget", tokens[index].kind == .assign else { return false }
                 case .arithmetic(let followers):
@@ -38,7 +42,12 @@ enum TrialPartialSyntax {
                 // not another grammar or token scanner. Body statements receive
                 // no inherited value context; they establish their own frame.
                 var entries: [Int: Context] = [:]
-                if rule.name == "Statement", children.count == 3,
+                // Require both authored punctuation and value. A missing name
+                // never authorizes recovering a missing value or declaration keyword.
+                if rule.name == "ConstDefinition", children.count == 3,
+                   authoredKind(children[1]) == .equal, authoredKind(children[2]) == .number {
+                    entries[0] = .constantName
+                } else if rule.name == "Statement", children.count == 3,
                    authoredKind(children[1]) == .assign {
                     // The named grammar role, including a typed hole, is the
                     // target. Its absence never changes the RHS into an lvalue.

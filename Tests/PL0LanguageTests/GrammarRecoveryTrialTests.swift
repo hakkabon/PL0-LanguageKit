@@ -129,7 +129,7 @@ struct GrammarRecoveryTrialTests {
     private func declarationNames(_ tree: ParseTree, source: String) -> [String] {
         guard case .node(let rule, let children) = tree else { return [] }
         let nameIndex: Int? = switch rule.name {
-        case "ConstDefinition": 0
+        case "ConstantName": 0
         case "VarPart", "MoreVars", "Procedures": 1
         default: nil
         }

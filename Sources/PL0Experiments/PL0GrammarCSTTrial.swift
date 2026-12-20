@@ -284,9 +284,17 @@ private struct TrialCSTProjection {
                 item: "ConstDefinition", transform: project))
             return make("ConstDeclaration", node, definitions)
         case "ConstDefinition":
-            let fields = try parts(node, ["IDENTIFIER", "EQUAL", "NUMBER"])
-            return make("ConstDefinition", node, [make("DeclarationName", fields[0]), make("Number", fields[2])]
-                .filter { $0.origin == .source })
+            let fields = try parts(node, ["ConstantName", "EQUAL", "NUMBER"])
+            return make("ConstDefinition", node, [try project(fields[0]), make("Number", fields[2])]
+                .filter { $0.origin == .source || $0.kind == "MissingConstantName" })
+        case "ConstantName":
+            // A hole preserves the declaration slot, but is deliberately not a
+            // DeclarationName: the semantic visitor must not register a symbol.
+            if node.origin == .recovered && node.children.isEmpty {
+                return make("MissingConstantName", node)
+            }
+            let fields = try parts(node, ["IDENTIFIER"])
+            return make("DeclarationName", fields[0])
         case "VarPart":
             let fields = try parts(node, ["VAR", "IDENTIFIER", "MoreVars", "SEMICOLON"])
             let names = [make("DeclarationName", fields[1])] + (try list(fields[2], separator: "COMMA",

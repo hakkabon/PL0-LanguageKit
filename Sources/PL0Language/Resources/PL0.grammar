@@ -41,7 +41,8 @@ lexical {
 Program ::= Block PERIOD;
 Block ::= ConstPart VarPart Procedures Statement;
 ConstPart ::= CONST ConstDefinition MoreConsts SEMICOLON | ε;
-ConstDefinition ::= IDENTIFIER EQUAL NUMBER;
+ConstDefinition ::= ConstantName EQUAL NUMBER;
+ConstantName ::= IDENTIFIER;
 MoreConsts ::= COMMA ConstDefinition MoreConsts | ε;
 VarPart ::= VAR IDENTIFIER MoreVars SEMICOLON | ε;
 MoreVars ::= COMMA IDENTIFIER MoreVars | ε;

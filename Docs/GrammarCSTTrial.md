@@ -87,7 +87,7 @@ runs together; timing values should not be treated as deterministic equality dat
 The initial valid-only trial was one implementation file, approximately 250 lines including public
 API, error handling, source mapping, comments and role projection. It uses shared
 parser/CST/source-map values rather than introducing another tree framework.
-Its shape rules account for the current 19 grammar nonterminals. These are
+Its shape rules account for the current 20 grammar nonterminals. These are
 compatibility mappings to roles such as `DeclarationName`, `AssignmentTarget`
 and `ProcedureReference`, not lexical rules or a second input recognizer.
 
