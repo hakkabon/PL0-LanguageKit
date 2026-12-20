@@ -95,14 +95,14 @@ struct PartialConditionAnalysisTests {
         "var x; begin if then x:=1 end.",
         "var x; begin if x then x:=1 end.",
         "var x; begin while < do x:=1 end.",
-        "var x; begin if x 4 then x:=1 end.",
+        "var x; begin if x 4+ then x:=1 end.",
         "var x; begin odd then x:=1 end.",
         "var x; begin if odd x+ x:=1 end.",
         "var x; begin if odd then :=end.",
         "var x; begin if odd then x:=1 end",
         "var x; begin if odd x**2 then x:=1 end.",
     ])
-    func absentOperatorsOrIntroducersAndIndependentRepairsStayUnsupported(_ source: String) throws {
+    func absentOperandsOrIntroducersAndIndependentRepairsStayUnsupported(_ source: String) throws {
         let prepared = PL0Frontend().prepare(IncrementalParsing.SourceSnapshot(text: source, revision: .init(71)))
         #expect(try PL0GrammarCSTTrial().parseRecovering(prepared).partialAnalysis == nil)
     }

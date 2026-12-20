@@ -42,7 +42,8 @@ public struct PL0GrammarCSTTrial {
             return Terminal(string: rule.name)
         }
         parser = LLParser(grammar: pl0EcosystemGrammar(languageKit.artifact),
-                          eofCompletionTerminals: Set(finite), continuationInsertionTerminals: Set(finite))
+                          eofCompletionTerminals: Set(finite), continuationInsertionTerminals: Set(finite),
+                          continuationHoleNonterminals: [.init(name: "Relation")])
     }
 
     public func parse(_ prepared: PL0PreparedFrontend) throws -> PL0ParseResult {
@@ -315,6 +316,10 @@ private struct TrialCSTProjection {
                 return make("OddCondition", node, [try project(fields[1])])
             }
             let fields = try parts(node, ["Expression", "Relation", "Expression"])
+            if fields[1].origin == .recovered && fields[1].children.isEmpty {
+                return make("Comparison", node, [try project(fields[0]),
+                    make("MissingRelation", fields[1]), try project(fields[2])])
+            }
             guard fields[1].children.count == 1,
                   ["EQUAL", "NE", "LT", "LE", "GT", "GE"].contains(fields[1].children[0].kind) else {
                 throw unsupported(fields[1])

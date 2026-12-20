@@ -178,7 +178,7 @@ Permanent `RecoveredCSTParityTests` establish:
 - The same projection in recovery mode on the 21 valid-source corpus entries.
 - A deletion campaign over all five shared mutation seeds: **39 matching-repair
   cases** have exact CST and semantic parity, **30** remain incomplete with no
-  complete analysis input (17 now provide separate partial analysis), and
+  complete analysis input (18 now provide separate partial analysis), and
   **8** complete using different repair policies.
   The last category is reported separately; equality is never manufactured by
   changing either result or dropping semantic evidence.
@@ -215,7 +215,8 @@ The PL/0 trial exposes `partialAnalysis` only when:
 - Every hole is an Expression, Term or Factor in an authored assignment RHS or
   a condition with an authored `odd` predicate or relational operator, or an
   AssignmentTarget immediately before an authored `:=` and a supported RHS, or
-  a ConstantName before an authored `=` and numeric value.
+  a ConstantName before an authored `=` and numeric value, or a Relation between
+  two fully authored expressions in an authored clause frame.
 - A condition also requires the enclosing authored `if`/`then` or `while`/`do`
   frame. A missing whole condition or operator does not establish a value frame.
 - Value provenance propagates only through existing arithmetic grammar roles,
@@ -227,12 +228,13 @@ The PL/0 trial exposes `partialAnalysis` only when:
   projection accepts the remaining grammar derivation.
 
 The partial CST contains zero-width recovered `MissingExpression`, `MissingTerm`
-or `MissingFactor` nodes (plus `MissingAssignmentTarget` or `MissingConstantName` for absent names),
+or `MissingFactor` nodes (plus `MissingAssignmentTarget` or `MissingConstantName` for absent names, and
+`MissingRelation` for an absent comparison operator),
 and no synthetic identifier or number terminals. The existing `PL0SemanticAnalyzer`
 builds declarations, scopes, references and navigation from retained source just
 as before. Authored operands, operators and following statements remain source
 syntax; no default numeric value is substituted. Unsupported contexts, missing
-predicates/operators/clause delimiters, a missing target together with an absent
+predicates/clause delimiters, operators outside the supported Relation slot, a missing target together with an absent
 whole RHS, ambiguous operator runs, EOF
 truncation and independent repairs continue
 to abstain from partial adoption. These are deliberate limits, not whole-language
@@ -409,6 +411,41 @@ cases (17 with partial analysis), and 8 differing policies**. Thirteen incomplet
 cases remain outside partial adoption. No LL-Parsing, Parser, semantic analyzer,
 or production-editor changes were required: this is a grammar role plus a small
 projection and eligibility extension.
+
+## Missing relational operators
+
+The PL/0 trial opts `Relation` into LL's `continuationHoleNonterminals` policy.
+For `while x 4 do x:=x+1`, the parser may finish unique nullable arithmetic tails,
+omit the one required Relation slot, and parse the right expression and body
+normally. Each configured Relation alternative is one finite authorized token;
+the bounded proof must match two real continuation tokens with no other repair.
+It never chooses `<`, `=`, or another operator spelling. Default LL recovery and
+strict parsing are unchanged, and active boundary policies retain priority.
+
+Projection emits `Comparison(left, MissingRelation, right)`. MissingRelation is
+zero-width and recovered, with no terminal or authored identity. The kit requires
+both operands to be fully source-owned Expression derivations and the enclosing
+authored `if`/`then` or `while`/`do` frame. A missing predicate/right value such as
+`if x then`, an incomplete operand, or independent repair edits do not gain
+partial adoption. Unknown authored names still receive semantic diagnostics.
+Compilation remains blocked and no incremental reuse is claimed.
+
+The deletion campaign now has **39 matching complete repairs, 30 incomplete
+cases (18 with partial analysis), and 8 differing policies**. Twelve incomplete
+cases remain outside adoption. The reference oracle remains independent;
+original tokens, declarations, scopes, references, semantic tokens, diagnostics
+and navigation queries are compared. Tests also cover arithmetic/parenthesized
+operands, multiple conditions, nested bodies, procedure scopes, Unicode/CRLF,
+unknown operands, missing frames/values, and typing the operator back in.
+
+The grammar, semantic analyzer and production editing path are unchanged. The
+shared parser owns the bounded continuation and hole capture; PL/0 owns only
+its role configuration, CST projection and source-proven eligibility checks.
+Validation passes **115 LL tests and 196 PL/0 tests**, including valid CST,
+semantic/execution parity and mutation campaigns.
+
+Development requires the local LL checkout with this opt-in API; no dependency
+versions or ModEdit pins were changed by this increment.
 
 The partial-analysis work uses optional provenance capture and a narrow kit
 projection/eligibility check. It adds no new tree framework, binding implementation, source scanner or

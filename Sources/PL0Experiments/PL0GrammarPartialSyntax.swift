@@ -9,6 +9,7 @@ enum TrialPartialSyntax {
     private enum Context {
         case assignmentTarget
         case constantName
+        case relation
         case arithmetic(followers: [PL0TokenKind])
         case condition(follower: PL0TokenKind)
     }
@@ -26,6 +27,8 @@ enum TrialPartialSyntax {
             case .leaf(.hole(let rule, let index)):
                 guard tokens.indices.contains(index) else { return false }
                 switch context {
+                case .relation:
+                    guard rule.name == "Relation" else { return false }
                 case .constantName:
                     guard rule.name == "ConstantName", tokens[index].kind == .equal else { return false }
                 case .assignmentTarget:
@@ -70,6 +73,21 @@ enum TrialPartialSyntax {
                 } else if rule.name == "Condition", case .condition(let closing) = context {
                     if children.count == 2, authoredKind(children[0]) == .odd {
                         entries[1] = .arithmetic(followers: [closing, .rightParen])
+                    } else if children.count == 3,
+                              case .leaf(.hole(let relation, _)) = children[1], relation.name == "Relation" {
+                        // Both operands must be fully authored derivations. Do
+                        // not infer odd, an operator spelling, or another value.
+                        func sourceOnly(_ tree: LLRecoverySyntaxTree) -> Bool {
+                            switch tree {
+                            case .leaf(.source): return true
+                            case .node(_, let children): return children.allSatisfy(sourceOnly)
+                            default: return false
+                            }
+                        }
+                        guard case .node(let left, _) = children[0], left.name == "Expression",
+                              case .node(let right, _) = children[2], right.name == "Expression",
+                              sourceOnly(children[0]), sourceOnly(children[2]) else { return false }
+                        entries[1] = .relation
                     } else if children.count == 3,
                               case .node(let relation, let fields) = children[1], relation.name == "Relation",
                               fields.count == 1, let operation = authoredKind(fields[0]), operation.isRelationalOperator {
