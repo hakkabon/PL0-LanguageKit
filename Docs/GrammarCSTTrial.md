@@ -114,3 +114,5 @@ Pascal is the architectural comparison: it consumes grammar-owned syntax directl
 If preserving PL/0's legacy CST makes the compatibility layer grow substantially,
 review migration of consumers toward native grammar roles before adding another
 recognizer or a generic semantic-mapping DSL.
+
+The next recovery gate is implemented as the [recovery-parity trial](GrammarRecoveryTrial.md), including explicit non-parity cases and strict repair replay. It has not passed the production-adoption gate.

@@ -146,3 +146,7 @@ Generic parser reuse evidence comes from Parser's
 through the existing `ParserReuseMetrics` alias. PL/0 supplies the token total;
 Parser owns the token/node projection. Native LR and Earley evidence retains
 its engine-specific dimensions.
+
+### Grammar-driven recovery trial
+
+See [the recovery-parity report](Docs/GrammarRecoveryTrial.md) for native LL repair/source-mapping evidence and the remaining production-adoption blockers.

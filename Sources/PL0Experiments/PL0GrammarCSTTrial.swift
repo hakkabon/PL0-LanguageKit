@@ -66,6 +66,49 @@ public struct PL0GrammarCSTTrial {
     }
 }
 
+/// Recovery evidence deliberately exposes native syntax with its source map,
+/// rather than forcing partial productions into the legacy semantic CST roles.
+/// `validatedTree` exists only when the complete repaired stream parses strictly.
+/// Inserted terminals have no authored identity in `sourceMap`.
+public struct PL0GrammarRecoveryTrialResult {
+    public let recovery: LLParseResult
+    public let validatedTree: ParseTree?
+    public let sourceMap: ParseRecoverySourceMap
+    public let elapsedNanoseconds: UInt64
+    public var complete: Bool { validatedTree != nil }
+    public var repairCost: Int {
+        recovery.recoveryEdits.reduce(0) { cost, edit in
+            switch edit {
+            case .insert, .delete: return cost + 1
+            case .skip(let terminals, _): return cost + terminals.count
+            }
+        }
+    }
+}
+
+public extension PL0GrammarCSTTrial {
+    /// Recovery policy remains owned by LL-Parsing. No reference parser result
+    /// or token-scanning fallback contributes to this candidate's result.
+    func parseRecovering(_ prepared: PL0PreparedFrontend) throws -> PL0GrammarRecoveryTrialResult {
+        try languageKit.artifact.requireFingerprint(prepared.grammarFingerprint)
+        guard prepared.lexed.diagnostics.isEmpty else { throw PL0GrammarCSTTrialError.lexicalFailure }
+        let start = ContinuousClock.now
+        let stream = try PL0EcosystemTokenStream(prepared.input)
+        let recovery = parser.parseWithRecovery(stream: stream)
+        let replay = try LLRecoveryReplay(stream: stream, edits: recovery.recoveryEdits)
+        let sourceMap = try ParseRecoverySourceMap(originalTokenRanges: stream.tokens.map(\.range),
+            endOfInputOffset: stream.source.utf16.count, edits: replay.edits)
+        // Panic recovery can abandon nonterminals. Its nominal 'recovered'
+        // status alone must never certify that the proposed edits fix the input.
+        let tree = try? parser.parse(stream: replay)
+        let duration = start.duration(to: .now).components
+        return PL0GrammarRecoveryTrialResult(recovery: recovery, validatedTree: tree,
+            sourceMap: sourceMap, elapsedNanoseconds:
+                UInt64(max(0, duration.seconds)) * 1_000_000_000
+                    + UInt64(max(0, duration.attoseconds) / 1_000_000_000))
+    }
+}
+
 /// Reuse Parser's generic syntax-node value for a located derivation. The ordinal
 /// only binds native leaves to original lexer tokens, checking their exact spans;
 /// it never predicts a production or advances according to a token's kind.
