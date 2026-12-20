@@ -85,10 +85,17 @@ public struct PL0LanguageKit: Sendable, Equatable {
     }()
 
     public let artifact: PL0GrammarArtifact
-    let keywordKinds: [String: PL0TokenKind]
-    let operatorKinds: [String: PL0TokenKind]
-
-    public var keywordSpellings: [String] { keywordKinds.keys.sorted() }
+    /// Completion is a view of the validated grammar, not a second scanner table.
+    /// Preserve the existing policy: alphabetic literal rules, lowercased and
+    /// deduplicated. Lexer's artifact-driven scanner owns actual recognition.
+    public var keywordSpellings: [String] {
+        let spellings = artifact.lexicalSpecification.significantRules.compactMap { rule -> String? in
+            guard case .literal(let literal) = rule.matcher,
+                  literal.unicodeScalars.allSatisfy({ CharacterSet.letters.contains($0) }) else { return nil }
+            return literal.lowercased()
+        }
+        return Set(spellings).sorted()
+    }
 
     public static func loadBundled() throws -> PL0LanguageKit {
         // SwiftPM builds use a command-line resource layout. Installed Apple apps
@@ -166,25 +173,13 @@ public struct PL0LanguageKit: Sendable, Equatable {
                 missing: missingNonterminals, unexpected: unexpectedNonterminals)
         }
 
-        var keywords: [String: PL0TokenKind] = [:]
-        var operators: [String: PL0TokenKind] = [:]
-        for rule in specification.significantRules {
-            guard case .literal(let literal) = rule.matcher,
-                  let kind = PL0TokenKind(grammarName: rule.name) else { continue }
-            if literal.unicodeScalars.allSatisfy({ CharacterSet.letters.contains($0) }) {
-                keywords[literal.lowercased()] = kind
-            } else {
-                operators[literal] = kind
-            }
-        }
         let artifact = PL0GrammarArtifact(
             artifactID: artifactID, revision: revision, source: source,
             fingerprint: StableFingerprint.fnv1a64(source),
             startSymbol: grammar.start.name, tokenDefinitions: definitions,
             skipPatterns: specification.triviaRules.map { $0.matcher.displaySource },
             productions: productions, lexicalSpecification: specification)
-        return PL0LanguageKit(artifact: artifact,
-                              keywordKinds: keywords, operatorKinds: operators)
+        return PL0LanguageKit(artifact: artifact)
     }
 
     public func requireArtifact(_ identity: GrammarArtifactIdentity) throws {
@@ -197,13 +192,6 @@ public struct PL0LanguageKit: Sendable, Equatable {
         try artifact.requireFingerprint(identity.fingerprint)
     }
 
-    func keywordKind(_ spelling: String) -> PL0TokenKind? {
-        keywordKinds[spelling.lowercased()]
-    }
-
-    func operatorKind(_ spelling: String) -> PL0TokenKind? {
-        operatorKinds[spelling]
-    }
 }
 
 public enum PL0Nonterminal: String, CaseIterable, Sendable {

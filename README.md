@@ -14,7 +14,9 @@ lowering). Full and incremental tokenization share Lexer's
 scan, while language sessions retain it for restart-and-converge reuse.
 PL/0 retains only a typed projection for its
 public token API; it owns no grammar parser, scanner rules, or
-restart/convergence conformances.
+restart/convergence conformances. Completion keyword spellings are derived directly
+from the compiled lexical specification; the kit keeps no keyword/operator
+recognition tables.
 
 Phase 33 moves the remaining language-kit substrate to its owning packages:
 source coordinates and incremental input envelopes live in
