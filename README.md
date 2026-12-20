@@ -130,3 +130,8 @@ Lexical reuse evidence is projected by Lexer's
 `RestartAndConvergeMetrics.incrementalEvidence`. Prefix/suffix counts, generated
 tokens and full/incremental strategy labels therefore have one shared owner.
 The kit retains its existing public evidence accessors.
+
+Typed parser input delegates to Lexer's `TypedTokenStream`. The kit retains
+its EOF and invalid-token policies and terminal naming; Lexer validates UTF-16
+spans and projects parser source ranges. No language-specific parser recognizes
+source text inside this adapter.

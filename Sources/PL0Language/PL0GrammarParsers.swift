@@ -262,20 +262,27 @@ private enum EcosystemPL0Engines {
 public struct PL0EcosystemTokenStream: TokenStream {
     public let source: String
     public let tokens: [PL0Token]
+    private let stream: TypedTokenStream<PL0Token>
+
     public init(_ input: ParserInput) throws {
         tokens = input.tokens.filter { $0.kind != .endOfFile }
+        // Source synthesis is retained only for legacy callers lacking source.
+        // The shared adapter always receives the chosen source explicitly.
         source = input.source ?? reconstructedSource(tokens)
-        guard source.utf16.count >= (tokens.last?.range.end ?? 0) else {
+        do {
+            stream = try TypedTokenStream(source: source, tokens: tokens,
+                range: { $0.range.location..<$0.range.end }, terminal: { token in
+                    // Preserve PL/0's deferred lexical failure at terminal access.
+                    guard token.kind != .invalid else { throw PL0EcosystemAdapterError.invalidToken }
+                    return Terminal(string: token.kind.grammarName)
+                })
+        } catch {
             throw PL0EcosystemAdapterError.invalidSourceRange
         }
     }
-    public var count: Int { tokens.count }
+    public var count: Int { stream.count }
     public func terminal(at position: Int) throws -> (terminal: Terminal, range: Range<String.Index>) {
-        let token = tokens[position]
-        guard token.kind != .invalid else { throw PL0EcosystemAdapterError.invalidToken }
-        let lower = String.Index(utf16Offset: token.range.location, in: source)
-        let upper = String.Index(utf16Offset: token.range.end, in: source)
-        return (Terminal(string: token.kind.grammarName), lower..<upper)
+        try stream.terminal(at: position)
     }
 }
 private enum PL0EcosystemAdapterError: Error { case invalidSourceRange, invalidToken }
