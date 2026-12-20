@@ -28,6 +28,9 @@ LL-Parsing. Every implementation filename in `PL0Language` now begins with
 
 Declarations, scopes and references are projected from parser-owned syntax,
 not a parallel semantic token parser. See [syntax and semantic ownership](Docs/SyntaxSemantics.md).
+The optional [grammar-driven CST parity trial](Docs/GrammarCSTTrial.md) compares
+native LL trees, canonical CSTs, bindings, bytecode and execution without changing
+the production editing parser.
 Shared CST and recovery projection mechanics belong to Parser; see
 [recovery projection ownership](Docs/RecoveryProjection.md).
 Earley artifacts retain Parser’s native graph; see

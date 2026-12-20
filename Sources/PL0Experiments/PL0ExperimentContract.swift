@@ -159,13 +159,17 @@ public extension ParseResult {
     private func experimentEngine(_ descriptor: ParserDescriptor) throws -> ExperimentEngineIdentity {
         let algorithm = switch descriptor.id {
         case "reference-ll": "LL recursive descent"
+        case "grammar-ll-cst-trial": "LL(1) grammar CST projection"
         case "slr-1": "SLR(1)"
         case "earley": "Earley"
         default: descriptor.displayName
         }
+        let implementation = descriptor.id == "grammar-ll-cst-trial"
+            ? "LL-Parsing.LLParser + PL0-LanguageKit.PL0Experiments"
+            : "PL0-LanguageKit.PL0Language"
         return try ExperimentEngineIdentity(
             id: descriptor.id, displayName: descriptor.displayName,
-            algorithm: algorithm, implementation: "PL0-LanguageKit.PL0Language")
+            algorithm: algorithm, implementation: implementation)
     }
 
     private func reuseEvidence(
