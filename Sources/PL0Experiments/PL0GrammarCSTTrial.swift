@@ -61,9 +61,7 @@ public struct PL0GrammarCSTTrial {
         guard source.ordinal == stream.count else { throw PL0GrammarCSTTrialError.sourceLeafMismatch(source.ordinal) }
         let root = try TrialCSTProjection().project(derivation)
         let tree = ConcreteSyntaxTree(root: root, sourceTokens: prepared.lexed.tokens)
-        let duration = start.duration(to: .now).components
-        let nanoseconds = UInt64(max(0, duration.seconds)) &* 1_000_000_000
-            &+ UInt64(max(0, duration.attoseconds) / 1_000_000_000)
+        let nanoseconds = trialNanoseconds(since: start)
         return makeResult(prepared, tree: tree, nanoseconds: nanoseconds)
     }
 
@@ -99,6 +97,9 @@ public struct PL0GrammarRecoveryTrialResult {
     /// Only a strictly validated, shape-checked derivation produces editing
     /// syntax. Partial panic trees never enter semantic analysis through this API.
     public let parse: PL0ParseResult?
+    /// Incomplete, read-only analysis for supported grammar-proven holes. It is
+    /// deliberately separate from `parse` and never certifies whole-input syntax.
+    public let partialAnalysis: PL0Analysis?
     public let elapsedNanoseconds: UInt64
     public var complete: Bool { validatedTree != nil }
     public var repairCost: Int {
@@ -119,7 +120,8 @@ public extension PL0GrammarCSTTrial {
         guard prepared.lexed.diagnostics.isEmpty else { throw PL0GrammarCSTTrialError.lexicalFailure }
         let start = ContinuousClock.now
         let stream = try PL0EcosystemTokenStream(prepared.input)
-        let recovery = parser.parseWithRecovery(stream: stream)
+        let captured = parser.parseWithRecoverySyntax(stream: stream)
+        let recovery = captured.result
         let replay = try LLRecoveryReplay(stream: stream, edits: recovery.recoveryEdits)
         let sourceMap = try ParseRecoverySourceMap(originalTokenRanges: stream.tokens.map(\.range),
             endOfInputOffset: stream.source.utf16.count, edits: replay.edits)
@@ -151,14 +153,32 @@ public extension PL0GrammarCSTTrial {
                                   origin: projected.origin, children: projected.children)
             return ConcreteSyntaxTree(root: root, sourceTokens: prepared.lexed.tokens, recoveryActions: actions)
         }
-        let duration = start.duration(to: .now).components
-        let nanoseconds = UInt64(max(0, duration.seconds)) * 1_000_000_000
-            + UInt64(max(0, duration.attoseconds) / 1_000_000_000)
+        // Start narrowly: missing assignment RHS at an authored statement
+        // boundary, with no other edits. Other holes keep their explicit
+        // incomplete outcome until they have their own correctness evidence.
+        var partialCST: ConcreteSyntaxTree?
+        if tree == nil, recovery.status == .recovered, !diagnostics.isEmpty,
+           recovery.recoveryEdits.isEmpty, let syntax = captured.syntax,
+           TrialPartialSyntax.supports(syntax, tokens: stream.tokens) {
+            var source = TrialSourceMapping(tokens: stream.tokens, kinds: stream.tokens.map(\.kind),
+                                            source: stream.source, sourceMap: sourceMap)
+            let derivation = try source.located(syntax)
+            guard source.ordinal == stream.count else { throw PL0GrammarCSTTrialError.sourceLeafMismatch(source.ordinal) }
+            let root = try TrialCSTProjection().project(derivation)
+            partialCST = ConcreteSyntaxTree(root: root, sourceTokens: prepared.lexed.tokens)
+        }
+        let nanoseconds = trialNanoseconds(since: start)
+        let partialAnalysis = partialCST.map { tree -> PL0Analysis in
+            let parsed = makeResult(prepared, tree: tree, diagnostics: diagnostics,
+                                    recovery: model, nanoseconds: nanoseconds, recovering: true)
+            return PL0Analysis(prepared: prepared, parse: parsed,
+                semantics: PL0SemanticAnalyzer().analyze(prepared, parse: parsed))
+        }
         return PL0GrammarRecoveryTrialResult(recovery: recovery, validatedTree: tree,
             sourceMap: sourceMap,
             parse: cst.map { makeResult(prepared, tree: $0, diagnostics: diagnostics,
                                        recovery: model, nanoseconds: nanoseconds, recovering: true) },
-            elapsedNanoseconds: nanoseconds)
+            partialAnalysis: partialAnalysis, elapsedNanoseconds: trialNanoseconds(since: start))
     }
 }
 
@@ -193,6 +213,32 @@ private struct TrialSourceMapping {
             return SyntaxNode(kind: rule.name, range: try span(first, ordinal), children: located)
         case .empty:
             return SyntaxNode(kind: "@empty", range: try span(first, first))
+        }
+    }
+
+    /// Annotated recovery syntax identifies a missing nonterminal explicitly;
+    /// a hole does not advance the repaired-token ordinal or invent a lexeme.
+    mutating func located(_ tree: LLRecoverySyntaxTree) throws -> SyntaxNode {
+        let first = ordinal
+        switch tree {
+        case .node(let rule, let children):
+            let located = try children.map { try self.located($0) }
+            return SyntaxNode(kind: rule.name, range: try span(first, ordinal), children: located)
+        case .leaf(.source(let index)):
+            guard tokens.indices.contains(index), sourceMap.originalTokenIndex(at: ordinal) == index else {
+                throw PL0GrammarCSTTrialError.sourceLeafMismatch(ordinal)
+            }
+            let token = tokens[index]
+            ordinal += 1
+            return SyntaxNode(kind: token.kind.grammarName, range: token.range)
+        case .leaf(.hole(let rule, let index)):
+            guard tokens.indices.contains(index), sourceMap.originalTokenIndex(at: ordinal) == index else {
+                throw PL0GrammarCSTTrialError.sourceLeafMismatch(ordinal)
+            }
+            return SyntaxNode(kind: rule.name,
+                range: .init(location: tokens[index].range.location, length: 0), origin: .recovered)
+        case .leaf(.inserted), .empty:
+            throw PL0GrammarCSTTrialError.unsupportedProjection(rule: "partial syntax", children: [])
         }
     }
 
@@ -268,6 +314,9 @@ private struct TrialCSTProjection {
             return make("Comparison", node, [try project(fields[0]),
                 make("RelationOperator", fields[1].children[0]), try project(fields[2])])
         case "Expression":
+            if node.origin == .recovered && node.children.isEmpty {
+                return make("MissingExpression", node)
+            }
             let fields = try parts(node, ["Sign", "Term", "MoreTerms"])
             var children: [SyntaxNode] = []
             if !fields[0].children.isEmpty {
@@ -371,4 +420,12 @@ private struct TrialCSTProjection {
     private func unsupported(_ node: SyntaxNode) -> PL0GrammarCSTTrialError {
         .unsupportedProjection(rule: node.kind, children: node.children.map(\.kind))
     }
+}
+
+/// Parser metrics stop before semantic analysis; the overall trial also includes
+/// partial semantic construction when requested. Keep the conversion in one place.
+private func trialNanoseconds(since start: ContinuousClock.Instant) -> UInt64 {
+    let duration = start.duration(to: .now).components
+    return UInt64(max(0, duration.seconds)) * 1_000_000_000
+        + UInt64(max(0, duration.attoseconds) / 1_000_000_000)
 }

@@ -11,8 +11,10 @@ Use `PL0GrammarCSTTrial.parseRecovering(prepared)` with the same prepared lexica
 snapshot as the reference frontend. The candidate invokes only LL-Parsing's
 recovery policy. It returns native diagnostics/repairs, a Parser-owned source map,
 and a strictly validated native tree when the complete repaired stream parses.
-`result.parse` additionally supplies the canonical `PL0ParseResult` for the
-existing semantic analyzer. It is nil when strict repair replay is incomplete;
+`result.parse` additionally supplies the complete canonical `PL0ParseResult` for
+the existing semantic analyzer. It is nil when strict repair replay is incomplete;
+`result.partialAnalysis` separately exposes supported incomplete assignment syntax
+and semantic services without certifying whole-input acceptance;
 an unsupported accepted grammar shape throws instead of inventing semantic roles.
 The candidate never consults the reference parser or silently falls back to it.
 
@@ -176,11 +178,12 @@ Permanent `RecoveredCSTParityTests` establish:
 - The same projection in recovery mode on the 21 valid-source corpus entries.
 - A deletion campaign over all five shared mutation seeds: **43 matching-repair
   cases** have exact CST and semantic parity, **25** remain incomplete with no
-  canonical analysis input, and **9** complete using different repair policies.
+  complete analysis input, and **9** complete using different repair policies.
   The last category is reported separately; equality is never manufactured by
   changing either result or dropping semantic evidence.
-- No authored identity for inserted semantic tokens; no semantic input from an
-  abandoned partial tree; and continued compiler rejection of repaired source.
+- No authored identity for inserted semantic tokens; no complete-result input
+  from an abandoned partial tree; and continued compiler rejection of repaired
+  source. Supported typed holes have a separate partial-analysis path below.
 - Shared experiment-bundle round trips retain native LL provenance, recovered
   status, repair evidence, matching syntax fingerprints and zero parser reuse.
 
@@ -194,6 +197,59 @@ boundary: LL inserts `end` before the period; the reference deletes that period
 and inserts `end` and a new period at EOF. Bindings agree, but concrete terminal
 history and scope/source envelopes need not. This is evidence of a real policy
 difference, not exact recovered-CST parity.
+
+## Partial assignment RHS analysis
+
+For `x := ;` or `x := end`, LL already reaches a grammar FOLLOW token and resumes
+the surrounding production. The new opt-in `parseWithRecoverySyntax` result
+retains that abandoned nonterminal as a typed hole rather than erasing its
+identity into a bare `.empty`. It uses Parser's generic tree and original input
+ordinals for source, inserted and hole leaves. Genuine epsilon nodes are distinct.
+No recognition policy, token spelling or semantic value is invented by capture.
+
+The PL/0 trial exposes `partialAnalysis` only when:
+
+- LL finishes the enclosing Program recovery path, with diagnostics and no
+  independent repair edits.
+- Every hole is an entire Expression in the RHS slot of an authored
+  `IDENTIFIER ASSIGN Expression` statement, before an authored `;` or `end`.
+- All original source tokens survive in order and the existing CST-role
+  projection accepts the remaining grammar derivation.
+
+The partial CST contains zero-width recovered `MissingExpression` nodes and no
+synthetic identifier or number terminals. The existing `PL0SemanticAnalyzer`
+builds declarations, scopes, references and navigation from retained source just
+as before. Unsupported holes, missing targets, inner expression operands, EOF
+truncation and independent repairs continue to abstain from partial adoption.
+These are deliberate limits of the first increment, not whole-language coverage.
+
+```swift
+let evidence = try PL0GrammarCSTTrial().parseRecovering(prepared)
+if let analysis = evidence.partialAnalysis {
+    let definition = analysis.semantics.declaration(referencedAt: caretOffset)
+    let visible = analysis.semantics.visibleSymbols(at: caretOffset)
+    // Present analysis.parse diagnostics and the read-only partial CST.
+}
+```
+
+For these outcomes `complete` is false, `validatedTree` and the complete `parse`
+remain nil, and the existing compiler rejects the attached syntax diagnostics.
+Partial analysis must not be relabeled as a complete repaired program or used to
+execute synthesized source. Valid and completely repaired inputs keep their
+existing complete-result contract and have no partial analysis.
+
+`PartialAssignmentAnalysisTests` covers the requested loop, a hole before `end`,
+nested local scopes, later procedures/calls, multiple RHS holes and Unicode/CRLF
+trivia. Semantic facts and navigation agree with the independent reference parser
+for unaffected syntax. Missing-RHS typing cycles do not carry bindings across
+revisions, and compiler rejection is tested. The shared LL tests compare classic
+and annotated recovery runs, source ordinals after skips, inserted terminals,
+genuine epsilon and boundary unwinding. Parsing metrics stop before semantic
+construction; total trial elapsed time includes partial semantic construction.
+
+This adds optional provenance capture and a narrow kit projection/eligibility
+check. It adds no new tree framework, binding implementation, source scanner or
+Parser-package API. Production editing remains unchanged.
 
 The native candidate is **not ready for production adoption**. Parity is now
 established for the stated matching-repair cases, not for all malformed PL/0.
@@ -214,12 +270,12 @@ benchmark or a production performance claim.
 
 Review the 9 different-policy and 25 incomplete deletion cases for quality,
 then establish native incremental CST/binding parity and release-mode
-responsiveness. Keep the reference oracle independent until the adoption gates
-pass. Do not add PL/0 token-scanning rescue logic or normalize away divergent
+responsiveness. Keep partial analysis and whole-input acceptance as separate measurements.
+Keep the reference oracle independent until the adoption gates pass. Do not add PL/0 token-scanning rescue logic or normalize away divergent
 repairs to obtain a passing comparison.
 
 For development this trial requires the local LL-Parsing checkout containing
-`LLRecoveryReplay`, EOF completion and finite continuation insertion
+`LLRecoveryReplay`, EOF completion, finite continuation insertion and annotated recovery syntax
 (`swift package edit LL-Parsing --path ../LL-Parsing`). A public
 LL release and a corresponding minimum-version update are required before the
 trial can build from published dependencies alone. No release is made here.
