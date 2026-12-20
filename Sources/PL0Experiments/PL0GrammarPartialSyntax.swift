@@ -6,6 +6,7 @@ import PL0Language
 /// clause delimiter. No source recognizer guesses a missing value or operator.
 enum TrialPartialSyntax {
     private enum Context {
+        case assignmentTarget
         case arithmetic(followers: [PL0TokenKind])
         case condition(follower: PL0TokenKind)
     }
@@ -21,9 +22,15 @@ enum TrialPartialSyntax {
             switch tree {
             case .leaf(.source(let index)): return tokens.indices.contains(index)
             case .leaf(.hole(let rule, let index)):
-                guard case .arithmetic(let followers) = context,
-                      ["Expression", "Term", "Factor"].contains(rule.name),
-                      tokens.indices.contains(index), followers.contains(tokens[index].kind) else { return false }
+                guard tokens.indices.contains(index) else { return false }
+                switch context {
+                case .assignmentTarget:
+                    guard rule.name == "AssignmentTarget", tokens[index].kind == .assign else { return false }
+                case .arithmetic(let followers):
+                    guard ["Expression", "Term", "Factor"].contains(rule.name),
+                          followers.contains(tokens[index].kind) else { return false }
+                default: return false
+                }
                 holes += 1
                 return true
             case .node(let rule, let children):
@@ -32,7 +39,20 @@ enum TrialPartialSyntax {
                 // no inherited value context; they establish their own frame.
                 var entries: [Int: Context] = [:]
                 if rule.name == "Statement", children.count == 3,
-                   authoredKind(children[0]) == .identifier, authoredKind(children[1]) == .assign {
+                   authoredKind(children[1]) == .assign {
+                    // The named grammar role, including a typed hole, is the
+                    // target. Its absence never changes the RHS into an lvalue.
+                    let target = children[0]
+                    let recognized: Bool
+                    switch target {
+                    case .node(let name, let fields):
+                        recognized = name.name == "AssignmentTarget" && fields.count == 1
+                            && authoredKind(fields[0]) == .identifier
+                    case .leaf(.hole(let name, _)): recognized = name.name == "AssignmentTarget"
+                    default: recognized = false
+                    }
+                    guard recognized else { return false }
+                    entries[0] = .assignmentTarget
                     entries[2] = .arithmetic(followers: [.semicolon, .end, .rightParen])
                 } else if rule.name == "Statement", children.count == 4,
                           let opening = authoredKind(children[0]), let closing = authoredKind(children[2]),

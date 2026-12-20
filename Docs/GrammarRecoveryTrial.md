@@ -171,15 +171,15 @@ history from the inspector.
 
 Permanent `RecoveredCSTParityTests` establish:
 
-- Exact CST equality for 25 targeted malformed examples: structure, roles,
+- Exact CST equality for 23 targeted malformed examples: structure, roles,
   source ranges, origins and terminal dispositions. Repair actions also match.
 - Exact symbols, references, scopes, semantic tokens and semantic diagnostics,
   plus Go to Definition and visible-symbol queries at authored identifiers.
 - The same projection in recovery mode on the 21 valid-source corpus entries.
-- A deletion campaign over all five shared mutation seeds: **43 matching-repair
-  cases** have exact CST and semantic parity, **25** remain incomplete with no
-  complete analysis input (ten now provide separate partial analysis), and
-  **9** complete using different repair policies.
+- A deletion campaign over all five shared mutation seeds: **39 matching-repair
+  cases** have exact CST and semantic parity, **30** remain incomplete with no
+  complete analysis input (16 now provide separate partial analysis), and
+  **8** complete using different repair policies.
   The last category is reported separately; equality is never manufactured by
   changing either result or dropping semantic evidence.
 - No authored identity for inserted semantic tokens; no complete-result input
@@ -213,7 +213,8 @@ The PL/0 trial exposes `partialAnalysis` only when:
 - LL finishes the enclosing Program recovery path, with diagnostics and no
   independent repair edits.
 - Every hole is an Expression, Term or Factor in an authored assignment RHS or
-  a condition with an authored `odd` predicate or relational operator.
+  a condition with an authored `odd` predicate or relational operator, or an
+  AssignmentTarget immediately before an authored `:=` and a supported RHS.
 - A condition also requires the enclosing authored `if`/`then` or `while`/`do`
   frame. A missing whole condition or operator does not establish a value frame.
 - Value provenance propagates only through existing arithmetic grammar roles,
@@ -225,11 +226,13 @@ The PL/0 trial exposes `partialAnalysis` only when:
   projection accepts the remaining grammar derivation.
 
 The partial CST contains zero-width recovered `MissingExpression`, `MissingTerm`
-or `MissingFactor` nodes and no synthetic identifier or number terminals. The existing `PL0SemanticAnalyzer`
+or `MissingFactor` nodes (and `MissingAssignmentTarget` for an absent target),
+and no synthetic identifier or number terminals. The existing `PL0SemanticAnalyzer`
 builds declarations, scopes, references and navigation from retained source just
 as before. Authored operands, operators and following statements remain source
 syntax; no default numeric value is substituted. Unsupported contexts, missing
-targets/predicates/operators/clause delimiters, ambiguous operator runs, EOF
+predicates/operators/clause delimiters, a missing target together with an absent
+whole RHS, ambiguous operator runs, EOF
 truncation and independent repairs continue
 to abstain from partial adoption. These are deliberate limits, not whole-language
 coverage.
@@ -324,7 +327,7 @@ original positions. The existing semantic analyzer retains body bindings and
 navigation; it creates no reference for the absent operand. Parser memo hits are
 disabled after this recovery decision, with no reuse claimed for the hole.
 
-Current partial coverage is **10 of 25 incomplete cases**, leaving **15** outside
+At that increment, partial coverage was **10 of 25 incomplete cases**, leaving **15** outside
 partial adoption. The complete campaign categories remain **43 matching repairs,
 25 incomplete and 9 differing policies**. The new case remains incomplete and
 compiler-blocked. Neither the reference oracle nor its repair history is changed
@@ -338,6 +341,42 @@ source-owned relation, right numeric/value syntax, body definition queries,
 local scopes, Unicode/CRLF and mixed missing operands. No PL/0 implementation
 change, new public parser API, hole type or semantic binding implementation is
 needed for this increment.
+
+## Missing assignment targets
+
+The grammar now names `AssignmentTarget ::= IDENTIFIER` and uses it in
+`Statement ::= AssignmentTarget ASSIGN Expression`. This changes the grammar
+artifact identity, but not its accepted language. Canonical valid-source CSTs
+still contain the existing AssignmentTarget leaf, without an extra wrapper.
+The existing LL leading-nonterminal recovery can therefore retain a missing
+target as a typed hole before an authored `:=`, while parsing the RHS normally.
+No shared parser API, token scanner or semantic implementation was added.
+
+The projection emits a zero-width recovered `MissingAssignmentTarget` at `:=`.
+It owns no authored identifier and creates no write reference. All original
+source tokens survive, including RHS identifiers, operators and following
+statements. For example, `const n=3; var x; begin :=n end.` retains a read of
+constant `n`, without inventing a target or reporting that `n` is not writable.
+An unknown RHS identifier still receives its own semantic diagnostic.
+
+Current campaign results are **39 matching complete repairs, 30 incomplete
+cases (16 with partial analysis), and 8 differing repair policies**. Five
+previous complete outcomes used destructive target recovery; they now remain
+honestly incomplete with source-preserving partial services. All six
+missing-target deletion cases provide partial analysis. Fourteen incomplete
+cases remain outside adoption. Compilation remains blocked, and production
+editing continues to use the reference parser.
+
+Permanent target tests cover scopes, shadowing, procedure and clause bodies,
+multiple holes, constants, unknown RHS names, Unicode/CRLF, original token
+identity, navigation, and typing a real target to restore complete analysis.
+Missing target plus absent whole RHS and independent repairs still abstain.
+The full suite passes **188 tests**. Valid-source CST, semantic and compiler
+parity remain covered. Partial target comparisons retain declaration, reference,
+scope, semantic-token and query checks against the independent reference;
+diagnostic expectations use source-based goldens because the reference can
+mistake an RHS constant for an assignment target. Its behavior is not rewritten
+to manufacture parity.
 
 The partial-analysis work uses optional provenance capture and a narrow kit
 projection/eligibility check. It adds no new tree framework, binding implementation, source scanner or
@@ -360,7 +399,7 @@ benchmark or a production performance claim.
 
 ## Next focused gate
 
-Review the 9 different-policy and 25 incomplete deletion cases for quality,
+Review the 8 different-policy and 30 incomplete deletion cases for quality,
 then establish native incremental CST/binding parity and release-mode
 responsiveness. Keep partial analysis and whole-input acceptance as separate measurements.
 Keep the reference oracle independent until the adoption gates pass. Do not add PL/0 token-scanning rescue logic or normalize away divergent

@@ -9,7 +9,7 @@ struct PL0LanguageKitTests {
 
         #expect(artifact.startSymbol == "Program")
         #expect(artifact.tokenDefinitions.count == 29)
-        #expect(artifact.productions.count == 43)
+        #expect(artifact.productions.count == 44)
         #expect(Set(artifact.productions.map(\.lhs)).count == PL0Nonterminal.allCases.count)
         #expect(artifact.fingerprint == artifact.grammarIdentity.fingerprint)
         #expect(artifact.skipPatterns.count == 3)

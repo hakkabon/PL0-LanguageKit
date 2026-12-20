@@ -106,7 +106,7 @@ struct PartialAssignmentAnalysisTests {
     }
 
     @Test(arguments: ["", "var", "call", "var x; x:=", "var x; begin x:=1+",
-                     "var x; begin if then x:=1 end.", "var x; begin :=1 end.",
+                     "var x; begin if then x:=1 end.", "var x; begin :=end.",
                      "var x; begin x:=odd; x:=1 end.", "var x; begin x:=; x:=1 end",
                      "var x; begin if x then x:=1 end.",
                      "var x; begin while < do x:=1 end.",
@@ -146,7 +146,8 @@ struct PartialAssignmentAnalysisTests {
     }
 }
 
-func assertPartialSemanticServices(_ prepared: PL0PreparedFrontend, analysis: PL0Analysis) throws {
+func assertPartialSemanticServices(_ prepared: PL0PreparedFrontend, analysis: PL0Analysis,
+                                  compareReferenceDiagnostics: Bool = true) throws {
     let tokens = prepared.lexed.tokens.filter { $0.kind != .endOfFile }
     // The semantic implementation is unchanged. Scope/binding facts and
     // navigation after the hole must agree with independent reference syntax.
@@ -155,7 +156,7 @@ func assertPartialSemanticServices(_ prepared: PL0PreparedFrontend, analysis: PL
     #expect(analysis.semantics.references == reference.references)
     #expect(analysis.semantics.scopes == reference.scopes)
     #expect(analysis.semantics.semanticTokens == reference.semanticTokens)
-    #expect(analysis.semantics.diagnostics == reference.diagnostics)
+    if compareReferenceDiagnostics { #expect(analysis.semantics.diagnostics == reference.diagnostics) }
     for token in tokens where token.kind == .identifier {
         #expect(analysis.semantics.declaration(referencedAt: token.range.location) == reference.declaration(referencedAt: token.range.location))
         #expect(analysis.semantics.visibleSymbols(at: token.range.location) == reference.visibleSymbols(at: token.range.location))

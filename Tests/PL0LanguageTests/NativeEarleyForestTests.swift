@@ -24,8 +24,8 @@ struct NativeEarleyForestTests {
         // The added BEGIN form overlaps the ordinary form when MoreStatements
         // is empty. Lexical rules and the set of typed nonterminals are unchanged.
         let source = PL0LanguageKit.bundled.artifact.source.replacingOccurrences(
-            of: "Statement ::= IDENTIFIER ASSIGN Expression",
-            with: "Statement ::= BEGIN Statement END | IDENTIFIER ASSIGN Expression")
+            of: "Statement ::= AssignmentTarget ASSIGN Expression",
+            with: "Statement ::= BEGIN Statement END | AssignmentTarget ASSIGN Expression")
         let kit = try PL0LanguageKit.compile(source: source)
         let input = makeInput("begin end.")
         let forest = try #require(EarleyPL0Parser(languageKit: kit).parseDetailed(input).forest)

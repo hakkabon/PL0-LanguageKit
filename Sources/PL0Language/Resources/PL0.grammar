@@ -46,12 +46,13 @@ MoreConsts ::= COMMA ConstDefinition MoreConsts | ε;
 VarPart ::= VAR IDENTIFIER MoreVars SEMICOLON | ε;
 MoreVars ::= COMMA IDENTIFIER MoreVars | ε;
 Procedures ::= PROCEDURE IDENTIFIER SEMICOLON Block SEMICOLON Procedures | ε;
-Statement ::= IDENTIFIER ASSIGN Expression
+Statement ::= AssignmentTarget ASSIGN Expression
             | CALL IDENTIFIER
             | BEGIN Statement MoreStatements END
             | IF Condition THEN Statement
             | WHILE Condition DO Statement
             | ε;
+AssignmentTarget ::= IDENTIFIER;
 MoreStatements ::= SEMICOLON Statement MoreStatements | ε;
 Condition ::= ODD Expression | Expression Relation Expression;
 Relation ::= EQUAL | NE | LT | LE | GT | GE;

@@ -41,8 +41,6 @@ struct RecoveredCSTParityTests {
         "var x; procedure p; var x; begin x:=2 end; begin x:=1; call p end",
         "/*😀*/\r\nvar x\r\nbegin x:=1 end.",
         "var x; begin x:=1 //😀\r\n",
-        "var x; begin :=0 end.",
-        "var x; begin :=x+1 end.",
     ] + continuations.map(\.source)
 
     @Test(arguments: matchingSources)
@@ -94,7 +92,7 @@ struct RecoveredCSTParityTests {
     }
 
     private func compareSemantics(_ prepared: PL0PreparedFrontend, reference: PL0ParseResult,
-                                  candidate: PL0ParseResult) throws -> PL0SemanticModel {
+                                  candidate: PL0ParseResult, compareReferenceDiagnostics: Bool = true) throws -> PL0SemanticModel {
         let analyzer = PL0SemanticAnalyzer()
         let expected = analyzer.analyze(prepared, parse: reference)
         let actual = analyzer.analyze(prepared, parse: candidate)
@@ -102,7 +100,7 @@ struct RecoveredCSTParityTests {
         #expect(actual.references == expected.references)
         #expect(actual.scopes == expected.scopes)
         #expect(actual.semanticTokens == expected.semanticTokens)
-        #expect(actual.diagnostics == expected.diagnostics)
+        if compareReferenceDiagnostics { #expect(actual.diagnostics == expected.diagnostics) }
         for token in prepared.lexed.tokens where token.kind == .identifier {
             #expect(actual.declaration(referencedAt: token.range.location) == expected.declaration(referencedAt: token.range.location))
             #expect(actual.visibleSymbols(at: token.range.location) == expected.visibleSymbols(at: token.range.location))
@@ -162,7 +160,11 @@ struct RecoveredCSTParityTests {
                     #expect(evidence.validatedTree == nil)
                     if let analysis = evidence.partialAnalysis {
                         #expect(!evidence.complete && !analysis.parse.diagnostics.isEmpty)
-                        _ = try compareSemantics(prepared, reference: reference, candidate: analysis.parse)
+                        // Missing-target recovery intentionally differs from the oracle's
+                        // destructive interpretation of an RHS constant as a write.
+                        // The target suite checks those diagnostics with source goldens.
+                        _ = try compareSemantics(prepared, reference: reference, candidate: analysis.parse,
+                            compareReferenceDiagnostics: !hasMissingTarget(analysis.parse.root))
                         partiallyAnalyzable += 1
                     }
                     partial += 1
@@ -181,6 +183,10 @@ struct RecoveredCSTParityTests {
         }
         #expect(compared > 0 && partial > 0 && different > 0 && partiallyAnalyzable > 0)
         print("Recovered parity deletion campaign: \(compared) matching repairs, \(partial) incomplete (\(partiallyAnalyzable) with partial analysis), \(different) different repair policies")
+    }
+
+    private func hasMissingTarget(_ node: SyntaxNode) -> Bool {
+        node.kind == "MissingAssignmentTarget" || node.children.contains(where: hasMissingTarget)
     }
 
     @Test func recoveredExperimentBundlePreservesNativeEvidence() throws {

@@ -98,7 +98,7 @@ struct PartialConditionAnalysisTests {
         "var x; begin if x 4 then x:=1 end.",
         "var x; begin odd then x:=1 end.",
         "var x; begin if odd x+ x:=1 end.",
-        "var x; begin if odd then :=1 end.",
+        "var x; begin if odd then :=end.",
         "var x; begin if odd then x:=1 end",
         "var x; begin if odd x**2 then x:=1 end.",
     ])

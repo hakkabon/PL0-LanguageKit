@@ -313,6 +313,14 @@ private struct TrialCSTProjection {
             }
             return make("Comparison", node, [try project(fields[0]),
                 make("RelationOperator", fields[1].children[0]), try project(fields[2])])
+        case "AssignmentTarget":
+            if node.origin == .recovered && node.children.isEmpty {
+                return make("MissingAssignmentTarget", node)
+            }
+            // A grammar-owned name projects to the existing canonical leaf;
+            // valid consumers do not acquire an extra wrapper node.
+            let fields = try parts(node, ["IDENTIFIER"])
+            return make("AssignmentTarget", fields[0])
         case "Expression":
             if node.origin == .recovered && node.children.isEmpty {
                 return make("MissingExpression", node)
@@ -350,9 +358,9 @@ private struct TrialCSTProjection {
     private func statement(_ node: SyntaxNode) throws -> SyntaxNode {
         switch node.children.first?.kind {
         case nil: return make("EmptyStatement", node)
-        case "IDENTIFIER":
-            let fields = try parts(node, ["IDENTIFIER", "ASSIGN", "Expression"])
-            return make("Assignment", node, [make("AssignmentTarget", fields[0]), try project(fields[2])])
+        case "AssignmentTarget":
+            let fields = try parts(node, ["AssignmentTarget", "ASSIGN", "Expression"])
+            return make("Assignment", node, [try project(fields[0]), try project(fields[2])])
         case "CALL":
             let fields = try parts(node, ["CALL", "IDENTIFIER"])
             return make("Call", node, [make("ProcedureReference", fields[1])].filter { $0.origin == .source })

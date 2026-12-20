@@ -204,6 +204,7 @@ public enum PL0Nonterminal: String, CaseIterable, Sendable {
     case moreVars = "MoreVars"
     case procedures = "Procedures"
     case statement = "Statement"
+    case assignmentTarget = "AssignmentTarget"
     case moreStatements = "MoreStatements"
     case condition = "Condition"
     case relation = "Relation"
