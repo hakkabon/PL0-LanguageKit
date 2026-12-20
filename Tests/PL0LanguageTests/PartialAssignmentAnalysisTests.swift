@@ -44,27 +44,7 @@ struct PartialAssignmentAnalysisTests {
             #expect(analysis.parse.diagnostics.contains { $0.range.location == hole.range.location
                 && $0.expected.contains(.identifier) && $0.expected.contains(.number) })
         }
-        try assertSemanticServices(prepared, analysis: analysis)
-    }
-
-    private func assertSemanticServices(_ prepared: PL0PreparedFrontend, analysis: PL0Analysis) throws {
-        let tokens = prepared.lexed.tokens.filter { $0.kind != .endOfFile }
-        // The semantic implementation is unchanged. Scope/binding facts and
-        // navigation after the hole must agree with independent reference syntax.
-        let reference = PL0SemanticAnalyzer().analyze(prepared, parse: PL0Frontend().parse(prepared))
-        #expect(analysis.semantics.symbols == reference.symbols)
-        #expect(analysis.semantics.references == reference.references)
-        #expect(analysis.semantics.scopes == reference.scopes)
-        #expect(analysis.semantics.semanticTokens == reference.semanticTokens)
-        #expect(analysis.semantics.diagnostics == reference.diagnostics)
-        for token in tokens where token.kind == .identifier {
-            #expect(analysis.semantics.declaration(referencedAt: token.range.location) == reference.declaration(referencedAt: token.range.location))
-            #expect(analysis.semantics.visibleSymbols(at: token.range.location) == reference.visibleSymbols(at: token.range.location))
-        }
-        do {
-            _ = try PL0Compiler().compile(analysis)
-            Issue.record("Partial analysis must never authorize execution")
-        } catch PL0CompilationError.syntax { /* Native syntax diagnostic still blocks compilation. */ }
+        try assertPartialSemanticServices(prepared, analysis: analysis)
     }
 
     struct OperandCase {
@@ -109,7 +89,7 @@ struct PartialAssignmentAnalysisTests {
                 && $0.expected.contains(.identifier) && $0.expected.contains(.number) })
         }
         #expect(!analysis.parse.metrics.incrementalParsing.incremental && !analysis.semantics.reuseMetrics.incremental)
-        try assertSemanticServices(prepared, analysis: analysis)
+        try assertPartialSemanticServices(prepared, analysis: analysis)
     }
 
     @Test func loopReferencesStillResolveToTheAuthoredDeclaration() throws {
@@ -126,10 +106,10 @@ struct PartialAssignmentAnalysisTests {
     }
 
     @Test(arguments: ["", "var", "call", "var x; x:=", "var x; begin x:=1+",
-                     "var x; begin if odd then x:=1 end.", "var x; begin :=1 end.",
+                     "var x; begin if then x:=1 end.", "var x; begin :=1 end.",
                      "var x; begin x:=odd; x:=1 end.", "var x; begin x:=; x:=1 end",
-                     "var x; begin if odd x+ then x:=1 end.",
-                     "var x; begin while x< do x:=1 end.",
+                     "var x; begin if x then x:=1 end.",
+                     "var x; begin while <1 do x:=1 end.",
                      "var x; begin x:=x**2 end.", "var x; begin x:=x 1 end."])
     func unsupportedHolesAndIndependentRepairsRemainOutsidePartialAdoption(_ source: String) throws {
         let prepared = PL0Frontend().prepare(IncrementalParsing.SourceSnapshot(text: source, revision: .init(52)))
@@ -164,4 +144,24 @@ struct PartialAssignmentAnalysisTests {
     private func descendants(_ node: SyntaxNode) -> [SyntaxNode] {
         [node] + node.children.flatMap(descendants)
     }
+}
+
+func assertPartialSemanticServices(_ prepared: PL0PreparedFrontend, analysis: PL0Analysis) throws {
+    let tokens = prepared.lexed.tokens.filter { $0.kind != .endOfFile }
+    // The semantic implementation is unchanged. Scope/binding facts and
+    // navigation after the hole must agree with independent reference syntax.
+    let reference = PL0SemanticAnalyzer().analyze(prepared, parse: PL0Frontend().parse(prepared))
+    #expect(analysis.semantics.symbols == reference.symbols)
+    #expect(analysis.semantics.references == reference.references)
+    #expect(analysis.semantics.scopes == reference.scopes)
+    #expect(analysis.semantics.semanticTokens == reference.semanticTokens)
+    #expect(analysis.semantics.diagnostics == reference.diagnostics)
+    for token in tokens where token.kind == .identifier {
+        #expect(analysis.semantics.declaration(referencedAt: token.range.location) == reference.declaration(referencedAt: token.range.location))
+        #expect(analysis.semantics.visibleSymbols(at: token.range.location) == reference.visibleSymbols(at: token.range.location))
+    }
+    do {
+        _ = try PL0Compiler().compile(analysis)
+        Issue.record("Partial analysis must never authorize execution")
+    } catch PL0CompilationError.syntax { /* Native syntax diagnostic still blocks compilation. */ }
 }

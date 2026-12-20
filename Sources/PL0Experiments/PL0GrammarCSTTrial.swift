@@ -153,9 +153,9 @@ public extension PL0GrammarCSTTrial {
                                   origin: projected.origin, children: projected.children)
             return ConcreteSyntaxTree(root: root, sourceTokens: prepared.lexed.tokens, recoveryActions: actions)
         }
-        // Partial adoption stays within authored assignments and arithmetic
-        // holes at source boundaries, with no independent edits. Unsupported
-        // contexts keep their explicit incomplete outcome.
+        // Partial adoption stays within proven assignment/condition value
+        // frames, at authored boundaries and with no independent edits.
+        // Unsupported contexts keep their explicit incomplete outcome.
         var partialCST: ConcreteSyntaxTree?
         if tree == nil, recovery.status == .recovered, !diagnostics.isEmpty,
            recovery.recoveryEdits.isEmpty, let syntax = captured.syntax,

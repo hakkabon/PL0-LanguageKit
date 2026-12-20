@@ -178,7 +178,7 @@ Permanent `RecoveredCSTParityTests` establish:
 - The same projection in recovery mode on the 21 valid-source corpus entries.
 - A deletion campaign over all five shared mutation seeds: **43 matching-repair
   cases** have exact CST and semantic parity, **25** remain incomplete with no
-  complete analysis input (seven now provide separate partial analysis), and
+  complete analysis input (nine now provide separate partial analysis), and
   **9** complete using different repair policies.
   The last category is reported separately; equality is never manufactured by
   changing either result or dropping semantic evidence.
@@ -199,7 +199,7 @@ and inserts `end` and a new period at EOF. Bindings agree, but concrete terminal
 history and scope/source envelopes need not. This is evidence of a real policy
 difference, not exact recovered-CST parity.
 
-## Partial assignment expression analysis
+## Partial arithmetic value analysis
 
 For `x := ;`, `x := x + ;` or `x := x * end`, LL already reaches a grammar FOLLOW token and resumes
 the surrounding production. The new opt-in `parseWithRecoverySyntax` result
@@ -212,12 +212,15 @@ The PL/0 trial exposes `partialAnalysis` only when:
 
 - LL finishes the enclosing Program recovery path, with diagnostics and no
   independent repair edits.
-- Every hole is an Expression, Term or Factor within the arithmetic RHS of an
-  authored `IDENTIFIER ASSIGN Expression` statement, before an authored `;`,
-  `end` or closing `)`.
-- Assignment provenance propagates only through existing arithmetic grammar
-  roles, including operator tails and parentheses; it does not enter conditions
-  or declarations.
+- Every hole is an Expression, Term or Factor in an authored assignment RHS or
+  a condition with an authored `odd` predicate or relational operator.
+- A condition also requires the enclosing authored `if`/`then` or `while`/`do`
+  frame. A missing whole condition or operator does not establish a value frame.
+- Value provenance propagates only through existing arithmetic grammar roles,
+  including operator tails and parentheses. Assignment values may end at `;`,
+  `end` or `)`. Condition values may end at the corresponding authored relational
+  operator, `then`/`do` or `)`, according to their exact grammar slot. Body
+  statements and declarations do not inherit the condition's value context.
 - All original source tokens survive in order and the existing CST-role
   projection accepts the remaining grammar derivation.
 
@@ -226,7 +229,8 @@ or `MissingFactor` nodes and no synthetic identifier or number terminals. The ex
 builds declarations, scopes, references and navigation from retained source just
 as before. Authored operands, operators and following statements remain source
 syntax; no default numeric value is substituted. Unsupported contexts, missing
-targets, ambiguous operator runs, EOF truncation and independent repairs continue
+targets/predicates/operators/clause delimiters, ambiguous operator runs, EOF
+truncation and independent repairs continue
 to abstain from partial adoption. These are deliberate limits, not whole-language
 coverage.
 
@@ -261,13 +265,11 @@ The existing LL capture already identifies required `Term` and `Factor` holes.
 This increment extends only PL/0's eligibility and role projection; no LL/Parser
 API or semantic binding implementation changes are needed.
 
-The four formerly unsupported numeric-deletion cases now retain partial
-analysis: missing terms after `+` in loop/procedure bodies and before `)`, and a
-missing factor after `*`. The deletion campaign keeps **43 matching complete
-repairs, 25 incomplete cases and 9 differing policies**, while partial-analysis
-coverage rises from **3 to 7 of the 25 incomplete cases**. These seven still have
-`complete == false`, no validated complete tree, and no complete `parse` result.
-The other 18 remain outside partial adoption.
+The four formerly unsupported numeric-deletion cases gained partial analysis:
+missing terms after `+` in loop/procedure bodies and before `)`, and a missing
+factor after `*`. That increment raised partial coverage from 3 to 7 of the 25
+incomplete campaign cases; the authored-condition increment below raises it to 9.
+Neither step changes whole-input acceptance.
 
 Regression tests compare the resulting semantic facts, scopes, diagnostics,
 Go to Definition and visible-symbol queries against the independent reference
@@ -275,6 +277,34 @@ analyzer. They verify exact hole kinds/UTF-16 anchors, preservation of authored
 terminal identities and lossless source, and continued compiler rejection.
 Required operands are never replaced by invented literals or names. Existing
 whole-RHS and valid/fully repaired outcomes retain their contracts.
+
+### Authored-condition increment
+
+Condition operands now reuse the existing arithmetic holes and semantic
+analyzer. Eligibility requires source-owned `odd`, or a source-owned Relation
+node containing one relational operator, together with the enclosing source-owned
+`if`/`then` or `while`/`do`. No predicate, operator, value or clause delimiter is
+inferred. A separate container context must establish the condition before its
+Expression/Term/Factor children become eligible arithmetic values.
+
+The campaign cases `if odd then ...` and `while x < do ...` now retain bodies,
+source identities and navigation through `partialAnalysis`. Coverage is **9 of
+25 incomplete cases**, with **16** still outside partial adoption. Complete
+classifications remain **43 matching repairs, 25 incomplete and 9 differing
+policies**. All nine supported incomplete cases still have `complete == false`,
+no validated complete tree, no complete `parse` and compiler-blocking diagnostics.
+
+`PartialConditionAnalysisTests` covers all six relational operators in both
+`if` and `while`, authored odd predicates, arithmetic holes on either side of an
+authored relation, parentheses, mixed assignment/condition holes, local scopes,
+independent semantic errors after a hole, Unicode/CRLF and typing/document
+changes. Semantic facts, diagnostic data, scopes and navigation are checked by
+the same test helper as assignment partials against the independent reference
+analyzer. Missing whole conditions, operators, introducers, clause markers,
+assignment targets and independent repairs retain their conservative outcome.
+
+No LL/Parser API, CST node kind, recovery strategy or semantic implementation
+changes are required for this increment; only kit eligibility and tests grow.
 
 The partial-analysis work uses optional provenance capture and a narrow kit
 projection/eligibility check. It adds no new tree framework, binding implementation, source scanner or
