@@ -22,6 +22,10 @@ struct PartialConditionAnalysisTests {
         .init(source: "var x; procedure p; var y; begin if odd y/ then x:=y; x:=x+1 end; begin call p end.", holes: [("MissingFactor", "then")]),
         .init(source: "/*😀*/\r\nvar x; begin if odd /*😀*/ then x:=x+1 end.", holes: [("MissingExpression", "then")]),
         .init(source: "var x; begin if odd then y:=x end.", holes: [("MissingExpression", "then")]),
+        .init(source: "var x,y; begin while < y do x:=y end.", holes: [("MissingExpression", "< y")]),
+        .init(source: "var x; procedure p; var y; begin if < y then x:=y end; begin call p end.", holes: [("MissingExpression", "< y")]),
+        .init(source: "/*😀*/\r\nvar x; begin while /*😀*/ < 4 do x:=x+1 end.", holes: [("MissingExpression", "< 4")]),
+        .init(source: "var x; begin while <4+ do x:=x+1 end.", holes: [("MissingExpression", "<4"), ("MissingTerm", "do")]),
     ]
 
     @Test(arguments: examples)
@@ -37,7 +41,31 @@ struct PartialConditionAnalysisTests {
         }
     }
 
-    private func check(_ source: String, holes expected: [(kind: String, anchor: String)]) throws {
+    @Test(arguments: ["=", "#", "<", "<=", ">", ">="])
+    func missingLeftOperandRetainsComparisonRightValueAndBody(_ operation: String) throws {
+        for (keyword, closing) in [("if", "then"), ("while", "do")] {
+            let source = "var x; begin \(keyword) \(operation) 4 \(closing) x:=x+1 end."
+            let analysis = try check(source, holes: [("MissingExpression", operation)])
+            let comparison = try #require(descendants(analysis.parse.root).first { $0.kind == "Comparison" })
+            #expect(comparison.children.map(\.kind) == ["MissingExpression", "RelationOperator", "Expression"])
+            #expect(comparison.children[1].origin == .source)
+            let marker = (source as NSString).range(of: operation)
+            #expect(comparison.children[1].range == SourceRange(location: marker.location, length: marker.length))
+            let values = descendants(comparison.children[2]).filter { $0.kind == "Number" }
+            #expect(values.map(\.range.location) == [(source as NSString).range(of: "4").location])
+            #expect(analysis.parse.syntaxTree.terminals.contains { $0.lexeme == operation && $0.disposition == .source })
+            // No phantom reference is introduced for the absent left value.
+            #expect(analysis.semantics.symbols.map(\.name) == ["x"])
+            #expect(analysis.semantics.references.count == 2)
+            let symbol = try #require(analysis.semantics.symbols.first)
+            for reference in analysis.semantics.references {
+                #expect(analysis.semantics.declaration(referencedAt: reference.range.location) == symbol)
+            }
+        }
+    }
+
+    @discardableResult
+    private func check(_ source: String, holes expected: [(kind: String, anchor: String)]) throws -> PL0Analysis {
         let prepared = PL0Frontend().prepare(IncrementalParsing.SourceSnapshot(text: source, revision: .init(70)))
         let evidence = try PL0GrammarCSTTrial().parseRecovering(prepared)
         #expect(!evidence.complete && evidence.parse == nil && evidence.validatedTree == nil)
@@ -60,12 +88,13 @@ struct PartialConditionAnalysisTests {
         }
         #expect(!analysis.parse.metrics.incrementalParsing.incremental && !analysis.semantics.reuseMetrics.incremental)
         try assertPartialSemanticServices(prepared, analysis: analysis)
+        return analysis
     }
 
     @Test(arguments: [
         "var x; begin if then x:=1 end.",
         "var x; begin if x then x:=1 end.",
-        "var x; begin while <4 do x:=1 end.",
+        "var x; begin while < do x:=1 end.",
         "var x; begin if x 4 then x:=1 end.",
         "var x; begin odd then x:=1 end.",
         "var x; begin if odd x+ x:=1 end.",

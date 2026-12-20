@@ -109,7 +109,7 @@ struct PartialAssignmentAnalysisTests {
                      "var x; begin if then x:=1 end.", "var x; begin :=1 end.",
                      "var x; begin x:=odd; x:=1 end.", "var x; begin x:=; x:=1 end",
                      "var x; begin if x then x:=1 end.",
-                     "var x; begin while <1 do x:=1 end.",
+                     "var x; begin while < do x:=1 end.",
                      "var x; begin x:=x**2 end.", "var x; begin x:=x 1 end."])
     func unsupportedHolesAndIndependentRepairsRemainOutsidePartialAdoption(_ source: String) throws {
         let prepared = PL0Frontend().prepare(IncrementalParsing.SourceSnapshot(text: source, revision: .init(52)))

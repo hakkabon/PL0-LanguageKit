@@ -178,7 +178,7 @@ Permanent `RecoveredCSTParityTests` establish:
 - The same projection in recovery mode on the 21 valid-source corpus entries.
 - A deletion campaign over all five shared mutation seeds: **43 matching-repair
   cases** have exact CST and semantic parity, **25** remain incomplete with no
-  complete analysis input (nine now provide separate partial analysis), and
+  complete analysis input (ten now provide separate partial analysis), and
   **9** complete using different repair policies.
   The last category is reported separately; equality is never manufactured by
   changing either result or dropping semantic evidence.
@@ -288,11 +288,11 @@ inferred. A separate container context must establish the condition before its
 Expression/Term/Factor children become eligible arithmetic values.
 
 The campaign cases `if odd then ...` and `while x < do ...` now retain bodies,
-source identities and navigation through `partialAnalysis`. Coverage is **9 of
-25 incomplete cases**, with **16** still outside partial adoption. Complete
+source identities and navigation through `partialAnalysis`. That increment raised coverage from 7 to 9 of the 25 incomplete cases. The
+leading-operand increment below raises current coverage to 10. Complete
 classifications remain **43 matching repairs, 25 incomplete and 9 differing
-policies**. All nine supported incomplete cases still have `complete == false`,
-no validated complete tree, no complete `parse` and compiler-blocking diagnostics.
+policies**. Supported partial outcomes still have `complete == false`, no
+validated complete tree, no complete `parse` and compiler-blocking diagnostics.
 
 `PartialConditionAnalysisTests` covers all six relational operators in both
 `if` and `while`, authored odd predicates, arithmetic holes on either side of an
@@ -305,6 +305,39 @@ assignment targets and independent repairs retain their conservative outcome.
 
 No LL/Parser API, CST node kind, recovery strategy or semantic implementation
 changes are required for this increment; only kit eligibility and tests grow.
+
+### Missing left comparison operand
+
+The authored-operator condition support now also preserves partial analysis for
+`while < 4 do ...` and equivalent `if` forms. LL previously could not select the
+comparison production without its first Expression and skipped the operator.
+It now selects a production only when omitting exactly one required leading
+nonterminal gives a unique bounded match for the fixed authored marker and the
+next real token. No nullable prefix or terminal is omitted. Existing FOLLOW
+resumption, explicit vocabulary authorization and boundary-policy priority remain.
+
+The missing child occupies its grammar slot as an LL hole at the original
+operator ordinal; it consumes no source and creates no token or recovery edit.
+The existing PL/0 condition projection maps it to a zero-width recovered
+`MissingExpression`. The authored relation and right expression keep their
+original positions. The existing semantic analyzer retains body bindings and
+navigation; it creates no reference for the absent operand. Parser memo hits are
+disabled after this recovery decision, with no reuse claimed for the hole.
+
+Current partial coverage is **10 of 25 incomplete cases**, leaving **15** outside
+partial adoption. The complete campaign categories remain **43 matching repairs,
+25 incomplete and 9 differing policies**. The new case remains incomplete and
+compiler-blocked. Neither the reference oracle nor its repair history is changed
+to manufacture exact recovered-CST parity for differing policies.
+
+Shared LL regressions cover source retention, unique and ambiguous productions,
+nonterminal/nullable-prefix limits, lexical failures, missing right values,
+existing FOLLOW holes, default/boundary policies and warm/fresh execution.
+PL/0 tests check all six operators in both clause forms, the exact left hole and
+source-owned relation, right numeric/value syntax, body definition queries,
+local scopes, Unicode/CRLF and mixed missing operands. No PL/0 implementation
+change, new public parser API, hole type or semantic binding implementation is
+needed for this increment.
 
 The partial-analysis work uses optional provenance capture and a narrow kit
 projection/eligibility check. It adds no new tree framework, binding implementation, source scanner or
@@ -334,7 +367,7 @@ Keep the reference oracle independent until the adoption gates pass. Do not add 
 repairs to obtain a passing comparison.
 
 For development this trial requires the local LL-Parsing checkout containing
-`LLRecoveryReplay`, EOF completion, finite continuation insertion and annotated recovery syntax
+`LLRecoveryReplay`, EOF completion, finite continuation/prefix recovery and annotated recovery syntax
 (`swift package edit LL-Parsing --path ../LL-Parsing`). A public
 LL release and a corresponding minimum-version update are required before the
 trial can build from published dependencies alone. No release is made here.
