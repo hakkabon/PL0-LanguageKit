@@ -84,7 +84,7 @@ runs together; timing values should not be treated as deterministic equality dat
 
 ## Maintenance assessment and adoption gates
 
-The trial is one implementation file, approximately 250 lines including public
+The initial valid-only trial was one implementation file, approximately 250 lines including public
 API, error handling, source mapping, comments and role projection. It uses shared
 parser/CST/source-map values rather than introducing another tree framework.
 Its shape rules account for the existing 18 grammar nonterminals. These are
@@ -115,4 +115,4 @@ If preserving PL/0's legacy CST makes the compatibility layer grow substantially
 review migration of consumers toward native grammar roles before adding another
 recognizer or a generic semantic-mapping DSL.
 
-The next recovery gate is implemented as the [recovery-parity trial](GrammarRecoveryTrial.md), including explicit non-parity cases and strict repair replay. It has not passed the production-adoption gate.
+The [recovery-parity trial](GrammarRecoveryTrial.md) now shares this projection and verifies exact recovered CST/semantic parity on targeted fixtures and matching-repair deletion cases. Different repairs and incomplete cases remain explicit; the production-adoption gate has not passed.

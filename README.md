@@ -149,4 +149,4 @@ its engine-specific dimensions.
 
 ### Grammar-driven recovery trial
 
-See [the recovery-parity report](Docs/GrammarRecoveryTrial.md) for native LL repair/source-mapping evidence and the remaining production-adoption blockers.
+See [the recovery-parity report](Docs/GrammarRecoveryTrial.md) for native LL repair/source-mapping evidence, recovered CST and semantic parity, and the remaining production-adoption blockers.

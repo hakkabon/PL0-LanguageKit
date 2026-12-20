@@ -4,22 +4,26 @@ This experiment extends the valid-input [CST trial](GrammarCSTTrial.md). It does
 not replace the production editing parser. Run:
 
 ```sh
-swift test --skip-update --filter GrammarRecoveryTrialTests
+swift test --skip-update --filter '(GrammarRecoveryTrialTests|RecoveredCSTParityTests)'
 ```
 
 Use `PL0GrammarCSTTrial.parseRecovering(prepared)` with the same prepared lexical
 snapshot as the reference frontend. The candidate invokes only LL-Parsing's
 recovery policy. It returns native diagnostics/repairs, a Parser-owned source map,
 and a strictly validated native tree when the complete repaired stream parses.
-It never consults the reference parser or silently falls back to it.
+`result.parse` additionally supplies the canonical `PL0ParseResult` for the
+existing semantic analyzer. It is nil when strict repair replay is incomplete;
+an unsupported accepted grammar shape throws instead of inventing semantic roles.
+The candidate never consults the reference parser or silently falls back to it.
 
 ## Why strict replay is necessary
 
 LL panic recovery can abandon a nonterminal and append `.empty`. The same tree
 case represents an inserted terminal or a legitimate epsilon production. The
 recovery tree alone therefore cannot establish a complete derivation or tell a
-semantic consumer which empty nodes are declarations. The experiment deliberately
-does not force that partial tree through PL/0's legacy CST-role projection.
+semantic consumer which empty nodes are declarations. The experiment projects the
+strictly validated derivation through the same CST-role mapping as valid input;
+it never forces the partial panic tree through that mapping.
 
 `LLRecoveryReplay` belongs to LL-Parsing because it interprets the LL cursor
 contract: repair indices name original input tokens. Parser's generic
@@ -33,7 +37,9 @@ partial parse. `validatedTree == nil` is an explicit failure of that gate.
 The source map's `originalTokenIndex == nil` marks an insertion. Consumers must
 never give it an authored declaration identity. Deleted source remains available
 in the original prepared snapshot; it does not appear as a surviving mapped token.
-This trial does not publish recovered semantic bindings or executable bytecode.
+The resulting CST feeds the existing `PL0SemanticAnalyzer`; no second binding
+implementation is introduced. Syntax diagnostics remain attached, and the
+existing compiler rejects their presence instead of silently executing a repair.
 
 ## Initial comparison and adoption decision
 
@@ -104,25 +110,78 @@ never receive invented identifier or number tokens. Empty input also remains
 incomplete: legacy panic recovery may label its abandoned start rule `recovered`,
 but the trial's strict replay does not certify it.
 
-The native candidate is **not ready for production adoption**. The original
-seven comparison fixtures now have concrete complete repairs, but recovered
-semantic/CST parity, broader recovery quality and native incremental reuse remain
-independent gates. The production reference parser remains unchanged.
+## Recovered CST and semantic parity
 
-Tests retain valid-input CST/binding/compiler parity from the earlier trial and
-exercise insertion/deletion source ownership and failure to certify an abandoned
-expression. Timing printed by the campaign includes recovery, replay, source-map
-construction and strict validation; these debug measurements are smoke evidence,
-not a warm-edit benchmark or a production performance claim. No incremental reuse
-is claimed by this API.
+The strict and recovered paths now share their result builder, native-to-source
+mapping and CST-role projection. The recovery adapter translates native LL edits
+and diagnostics into the existing shared language products. Parser's
+`ConcreteSyntaxTree` initializer owns missing/skipped/source terminal projection,
+and `ParseRecoverySourceMap` owns repaired-to-original token coordinates.
+
+Inserted terminals retain recovered origin and zero-width anchors. Missing
+semantic terminals do not create authored declaration/reference roles. The
+existing semantic analyzer also restricts bindings to retained source terminals.
+Node spans follow the canonical consumed-source convention: an inserted closing
+punctuation anchor beyond trivia does not extend the consumed source envelope.
+The whole-input Program envelope still includes skipped trailing source. Genuine
+empty productions keep their lookahead anchors.
+
+A native Statement panic diagnostic plus its skip coordinates preserves the
+canonical `ErrorStatement`/`RecoveredStatement` source-error roles. This uses
+parser-owned rule context and repair provenance, not token-based recognition or
+reference-parser output. Repairing a source error does not erase its syntax
+history from the inspector.
+
+Permanent `RecoveredCSTParityTests` establish:
+
+- Exact CST equality for 21 targeted malformed examples: structure, roles,
+  source ranges, origins and terminal dispositions. Repair actions also match.
+- Exact symbols, references, scopes, semantic tokens and semantic diagnostics,
+  plus Go to Definition and visible-symbol queries at authored identifiers.
+- The same projection in recovery mode on the 21 valid-source corpus entries.
+- A deletion campaign over all five shared mutation seeds: **39 matching-repair
+  cases** have exact CST and semantic parity, **25** remain incomplete with no
+  canonical analysis input, and **13** complete using different repair policies.
+  The last category is reported separately; equality is never manufactured by
+  changing either result or dropping semantic evidence.
+- No authored identity for inserted semantic tokens; no semantic input from an
+  abandoned partial tree; and continued compiler rejection of repaired source.
+- Shared experiment-bundle round trips retain native LL provenance, recovered
+  status, repair evidence, matching syntax fingerprints and zero parser reuse.
+
+Diagnostic wording and grouping remain engine-owned. LL can diagnose a panic
+skip once with FIRST/FOLLOW expectations while the reference reports individual
+deletions. This is not diagnostic-text parity; the original source ranges and
+native expectations remain visible rather than being replaced by oracle text.
+
+The explicit different-policy fixture `var x; begin x:=1.` illustrates the
+boundary: LL inserts `end` before the period; the reference deletes that period
+and inserts `end` and a new period at EOF. Bindings agree, but concrete terminal
+history and scope/source envelopes need not. This is evidence of a real policy
+difference, not exact recovered-CST parity.
+
+The native candidate is **not ready for production adoption**. Parity is now
+established for the stated matching-repair cases, not for all malformed PL/0.
+The differing-policy and incomplete campaign cases, native incremental reuse,
+and release-mode responsiveness remain independent gates. Production editing
+still uses the reference parser.
+
+The recovery increment adds one translation helper and extends the existing
+projection; it adds no new semantic index, syntax framework, token recognizer or
+shared-package API. Experimental code has increased: no production code-volume
+reduction is claimed until adoption can retire the duplicate reference path.
+
+Timing printed by the campaign includes recovery, strict replay, source mapping
+and canonical CST projection. Debug timings are smoke evidence, not a warm-edit
+benchmark or a production performance claim.
 
 ## Next focused gate
 
-Establish recovered CST/semantic parity using the validated native derivation
-and shared source map, without assigning authored identity to inserted tokens.
-Keep broader quality campaigns, native incremental reuse and release-mode
-responsiveness as independent gates before considering production adoption.
-Do not implement PL/0 token-scanning rescue logic.
+Review the 13 different-policy and 25 incomplete deletion cases for quality,
+then establish native incremental CST/binding parity and release-mode
+responsiveness. Keep the reference oracle independent until the adoption gates
+pass. Do not add PL/0 token-scanning rescue logic or normalize away divergent
+repairs to obtain a passing comparison.
 
 For development this trial requires the local LL-Parsing checkout containing
 `LLRecoveryReplay` and the EOF completion policy
