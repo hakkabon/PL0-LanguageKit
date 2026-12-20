@@ -45,25 +45,6 @@ extension PL0GrammarArtifact {
     }
 }
 
-extension ParserReuseMetrics {
-    public func incrementalEvidence(totalTokenCount: Int)
-        -> IncrementalParsing.IncrementalExecutionEvidence {
-        precondition(totalTokenCount >= reusedTokenCount)
-        return .init(
-            strategy: incremental ? .incremental : .full,
-            measurements: [
-                .init(
-                    dimension: .tokens,
-                    reused: reusedTokenCount,
-                    rebuilt: totalTokenCount - reusedTokenCount),
-                .init(
-                    dimension: .syntaxNodes,
-                    reused: reusedNodeCount,
-                    rebuilt: parsedNodeCount),
-            ])
-    }
-}
-
 extension PL0SemanticReuseMetrics {
     /// Semantic bindings are kept separate from syntax and parser-state reuse.
     public var incrementalEvidence: IncrementalParsing.IncrementalExecutionEvidence {

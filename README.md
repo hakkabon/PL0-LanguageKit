@@ -137,3 +137,9 @@ Typed parser input delegates to Lexer's `TypedTokenStream`. The kit retains
 its EOF and invalid-token policies and terminal naming; Lexer validates UTF-16
 spans and projects parser source ranges. No language-specific parser recognizes
 source text inside this adapter.
+
+Generic parser reuse evidence comes from Parser's
+`LanguageParserReuseMetrics.incrementalEvidence(totalTokenCount:)`, available
+through the existing `ParserReuseMetrics` alias. PL/0 supplies the token total;
+Parser owns the token/node projection. Native LR and Earley evidence retains
+its engine-specific dimensions.
