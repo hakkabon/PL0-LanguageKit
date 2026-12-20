@@ -125,3 +125,8 @@ selected-engine ownership and reset behavior.
 
 Prepared input and analysis use the platform source contracts; see
 [canonical source contracts and legacy adapters](Docs/CanonicalSourceContracts.md).
+
+Lexical reuse evidence is projected by Lexer's
+`RestartAndConvergeMetrics.incrementalEvidence`. Prefix/suffix counts, generated
+tokens and full/incremental strategy labels therefore have one shared owner.
+The kit retains its existing public evidence accessors.

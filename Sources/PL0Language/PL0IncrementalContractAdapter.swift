@@ -64,24 +64,6 @@ extension ParserReuseMetrics {
     }
 }
 
-extension IncrementalLexMetrics {
-    /// Product-level evidence for the restart-and-converge tokenizer. Prefix
-    /// and suffix reuse are two regions of the same token dimension and can be
-    /// added without mixing unlike units.
-    public var incrementalEvidence: IncrementalParsing.IncrementalExecutionEvidence {
-        .init(
-            strategy: incremental ? .incremental : .full,
-            measurements: [
-                .init(
-                    dimension: .tokens,
-                    reused: reusedPrefixTokenCount + reusedSuffixTokenCount,
-                    rebuilt: generatedTokenCount,
-                    strategy: incremental
-                        ? "restart-and-converge" : "full-tokenization"),
-            ])
-    }
-}
-
 extension PL0SemanticReuseMetrics {
     /// Semantic bindings are kept separate from syntax and parser-state reuse.
     public var incrementalEvidence: IncrementalParsing.IncrementalExecutionEvidence {
