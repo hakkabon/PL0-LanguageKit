@@ -27,7 +27,7 @@ struct GrammarRecoveryTrialTests {
         .init(source: "var x x := 1.", candidateCost: 1, referenceCost: 1, complete: true),
         .init(source: "begin call p.", candidateCost: 1, referenceCost: 3, complete: true),
         .init(source: "var x; x := (1 + 2.", candidateCost: 1, referenceCost: 1, complete: true),
-        .init(source: "var x; x := 1", candidateCost: 0, referenceCost: 1, complete: false),
+        .init(source: "var x; x := 1", candidateCost: 1, referenceCost: 1, complete: true),
         .init(source: "var x; x := 1. .", candidateCost: 1, referenceCost: 1, complete: true),
         .init(source: "const a = 1 var x; x := a.", candidateCost: 1, referenceCost: 1, complete: true),
         .init(source: "/*😀*/\r\nvar x; begin x := (1 + 2 end.", candidateCost: 1, referenceCost: 1, complete: true),
@@ -51,7 +51,7 @@ struct GrammarRecoveryTrialTests {
             "var x x := 1.": [.init(location: 6, length: 0)],
             "begin call p.": [.init(location: 12, length: 0)],
             "var x; x := (1 + 2.": [.init(location: 18, length: 0)],
-            "var x; x := 1": [],
+            "var x; x := 1": [.init(location: 13, length: 0)],
             "var x; x := 1. .": [.init(location: 15, length: 1)],
             "const a = 1 var x; x := a.": [.init(location: 12, length: 0)],
             "/*😀*/\r\nvar x; begin x := (1 + 2 end.": [.init(location: 33, length: 0)],
@@ -138,6 +138,63 @@ struct GrammarRecoveryTrialTests {
             names.append(String(source[range]))
         }
         return names + children.flatMap { declarationNames($0, source: source) }
+    }
+
+    struct EOFCase {
+        let source: String
+        let inserted: [PL0TokenKind]
+        let names: [String]
+    }
+    static let eofCases: [EOFCase] = [
+        .init(source: "var x; x := 1", inserted: [.period], names: ["x"]),
+        .init(source: "begin end", inserted: [.period], names: []),
+        .init(source: "var x", inserted: [.semicolon, .period], names: ["x"]),
+        .init(source: "const a=1", inserted: [.semicolon, .period], names: ["a"]),
+        .init(source: "var x; begin x := (1 + 2", inserted: [.rightParen, .end, .period], names: ["x"]),
+        .init(source: "procedure p; var x; x:=1", inserted: [.semicolon, .period], names: ["p", "x"]),
+        .init(source: "var x; begin x:=1 //😀\r\n", inserted: [.end, .period], names: ["x"]),
+    ]
+
+    @Test(arguments: eofCases)
+    func finalPunctuationRetainsAuthoredTokensAndDeclarationNames(_ example: EOFCase) throws {
+        let prepared = PL0Frontend().prepare(IncrementalParsing.SourceSnapshot(text: example.source, revision: .init(7)))
+        let candidate = try PL0GrammarCSTTrial().parseRecovering(prepared)
+        let tree = try #require(candidate.validatedTree)
+        #expect(candidate.recovery.status == .recovered)
+        #expect(candidate.repairCost == example.inserted.count)
+        let original = prepared.lexed.tokens.filter { $0.kind != .endOfFile }
+        var inserted: [String] = []
+        for edit in candidate.recovery.recoveryEdits {
+            guard case .insert(let terminal, let position) = edit else {
+                Issue.record("EOF completion must not delete authored input")
+                continue
+            }
+            #expect(position == original.count)
+            inserted.append(terminal.description)
+        }
+        #expect(inserted == example.inserted.map { "\"\($0.grammarName)\"" })
+        #expect(candidate.sourceMap.tokens.compactMap(\.originalTokenIndex) == Array(original.indices))
+        #expect(candidate.sourceMap.tokens.filter { $0.originalTokenIndex == nil }.count == example.inserted.count)
+        #expect(candidate.sourceMap.editRanges == example.inserted.map { _ in
+            SourceRange(location: example.source.utf16.count, length: 0)
+        })
+        #expect(candidate.recovery.diagnostics.allSatisfy { $0.reason == .missingToken && $0.source == example.source })
+        #expect(declarationNames(tree, source: example.source) == example.names)
+        verifyLeaves(candidate, source: example.source)
+    }
+
+    @Test(arguments: ["", "var", "var x,", "const a =", "const a=1,", "call", "procedure", "var x; x :=", "var x; x := 1 +", "var x; x := ("])
+    func incompleteSemanticContentIsNotReplacedByEOFPunctuation(_ source: String) throws {
+        let prepared = PL0Frontend().prepare(IncrementalParsing.SourceSnapshot(text: source, revision: .init(8)))
+        let candidate = try PL0GrammarCSTTrial().parseRecovering(prepared)
+        // Legacy FOLLOW resynchronization can label an empty abandoned start
+        // rule 'recovered'. Strict replay, not that label, gates completeness.
+        if !source.isEmpty { #expect(candidate.recovery.status == .rejected) }
+        #expect(!candidate.complete)
+        for edit in candidate.recovery.recoveryEdits {
+            guard case .insert(let terminal, _) = edit else { continue }
+            #expect(terminal.description != "\"IDENTIFIER\"" && terminal.description != "\"NUMBER\"")
+        }
     }
 
     /// Every deletion is a fresh prepared revision: this is a recovery campaign,

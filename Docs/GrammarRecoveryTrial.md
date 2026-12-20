@@ -47,7 +47,7 @@ and candidate whole-input completion separately.
 | `var x x := 1.` | 4 → 1 | 1 | Incomplete → complete |
 | `begin call p.` | 1 → 1 | 3 | Incomplete → complete |
 | `var x; x := (1 + 2.` | 1 | 1 | Complete |
-| `var x; x := 1` | 0 | 1 | Incomplete |
+| `var x; x := 1` | 0 → 1 | 1 | Incomplete → complete |
 | `var x; x := 1. .` | 1 | 1 | Complete |
 | `const a = 1 var x; x := a.` | 2 → 1 | 1 | Complete; now preserves the variable declaration |
 | Unicode/CRLF prefix, missing `)` before `end` | 1 | 1 | Complete |
@@ -77,9 +77,37 @@ and Unicode/CRLF trivia. The same grammar-continuation rule repairs a missing
 `end` in `begin call p.` without deleting its period. This is evidence for that
 fixture, not a claim that all missing-block-delimiter cases are solved.
 
-The native candidate is **not ready for production adoption**. Missing final
-punctuation at EOF remains an explicit blocker, and recovered semantic/CST parity
-has not yet been established. The production reference parser remains unchanged.
+### Missing final punctuation at EOF
+
+The trial opts in to `LLParser(grammar:eofCompletionTerminals:)`. Its vocabulary
+is derived from the compiled grammar's significant `.literal` lexical rules,
+projected into the same normalized terminal names used by the parser. There is
+no duplicate PL/0 punctuation table. Identifiers and numbers remain lexical
+classes and cannot be synthesized by this policy.
+
+At true EOF, LL may finish a nullable tail only after proving that the entire
+remaining stack reaches EOF through unique nullable productions and explicitly
+permitted terminals. The proof is bounded by `max(32, 2 * productionCount)`; it
+cannot choose a nonnullable production to invent an operand or declaration.
+Normal terminal recovery then records the actual insertions. The opt-in
+vocabulary guards all EOF terminal insertions before ordinary recovery or
+boundary unwinding, and only exact, nonempty `.string` entries authorize them.
+The default policy and strict parsing remain unchanged.
+
+Seven EOF fixtures validate a final period, declaration semicolon plus period,
+nested `)`/`end`/period, procedure punctuation and EOF after Unicode comments and
+CRLF. They check the exact insertion order, original-token identity retention,
+zero-width anchors at the authored document's UTF-16 end, native declaration
+names and strict whole-input replay. Ten truncated semantic examples (including
+`var`, `call`, `const a =`, and an unfinished expression) remain incomplete and
+never receive invented identifier or number tokens. Empty input also remains
+incomplete: legacy panic recovery may label its abandoned start rule `recovered`,
+but the trial's strict replay does not certify it.
+
+The native candidate is **not ready for production adoption**. The original
+seven comparison fixtures now have concrete complete repairs, but recovered
+semantic/CST parity, broader recovery quality and native incremental reuse remain
+independent gates. The production reference parser remains unchanged.
 
 Tests retain valid-input CST/binding/compiler parity from the earlier trial and
 exercise insertion/deletion source ownership and failure to certify an abandoned
@@ -90,13 +118,14 @@ is claimed by this API.
 
 ## Next focused gate
 
-Extend grammar-owned recovery evidence to missing final punctuation at EOF,
-then establish recovered CST/semantic parity before considering production adoption. Do not implement
-PL/0 token-scanning rescue logic. Recovered semantic/CST parity, native incremental
-reuse and release-mode responsiveness still need independent evidence. Keep the
-reference production path until those gates pass.
+Establish recovered CST/semantic parity using the validated native derivation
+and shared source map, without assigning authored identity to inserted tokens.
+Keep broader quality campaigns, native incremental reuse and release-mode
+responsiveness as independent gates before considering production adoption.
+Do not implement PL/0 token-scanning rescue logic.
 
 For development this trial requires the local LL-Parsing checkout containing
-`LLRecoveryReplay` (`swift package edit LL-Parsing --path ../LL-Parsing`). A public
+`LLRecoveryReplay` and the EOF completion policy
+(`swift package edit LL-Parsing --path ../LL-Parsing`). A public
 LL release and a corresponding minimum-version update are required before the
 trial can build from published dependencies alone. No release is made here.

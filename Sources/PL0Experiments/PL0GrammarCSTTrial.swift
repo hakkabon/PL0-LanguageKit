@@ -1,4 +1,5 @@
 import Foundation
+import Grammar
 import LL_Parsing
 import Parser
 import PL0Language
@@ -30,7 +31,15 @@ public struct PL0GrammarCSTTrial {
 
     public init(languageKit: PL0LanguageKit = .bundled) {
         self.languageKit = languageKit
-        parser = LLParser(grammar: pl0EcosystemGrammar(languageKit.artifact))
+        // The lowered grammar names token classes like literal terminals.
+        // Preserve the lexical distinction: EOF may synthesize finite grammar
+        // spellings, never an identifier or number with invented source identity.
+        let finite = languageKit.artifact.lexicalSpecification.significantRules.compactMap { rule -> Terminal? in
+            guard case .literal = rule.matcher else { return nil }
+            return Terminal(string: rule.name)
+        }
+        parser = LLParser(grammar: pl0EcosystemGrammar(languageKit.artifact),
+                          eofCompletionTerminals: Set(finite))
     }
 
     public func parse(_ prepared: PL0PreparedFrontend) throws -> PL0ParseResult {
