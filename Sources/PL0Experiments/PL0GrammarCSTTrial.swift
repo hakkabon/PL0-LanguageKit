@@ -153,9 +153,9 @@ public extension PL0GrammarCSTTrial {
                                   origin: projected.origin, children: projected.children)
             return ConcreteSyntaxTree(root: root, sourceTokens: prepared.lexed.tokens, recoveryActions: actions)
         }
-        // Start narrowly: missing assignment RHS at an authored statement
-        // boundary, with no other edits. Other holes keep their explicit
-        // incomplete outcome until they have their own correctness evidence.
+        // Partial adoption stays within authored assignments and arithmetic
+        // holes at source boundaries, with no independent edits. Unsupported
+        // contexts keep their explicit incomplete outcome.
         var partialCST: ConcreteSyntaxTree?
         if tree == nil, recovery.status == .recovered, !diagnostics.isEmpty,
            recovery.recoveryEdits.isEmpty, let syntax = captured.syntax,
@@ -327,10 +327,16 @@ private struct TrialCSTProjection {
             children += try chain(fields[2], item: "Term", operators: ["PLUS", "MINUS"])
             return make("Expression", node, children)
         case "Term":
+            if node.origin == .recovered && node.children.isEmpty {
+                return make("MissingTerm", node)
+            }
             let fields = try parts(node, ["Factor", "MoreFactors"])
             let factors = [try project(fields[0])] + (try chain(fields[1], item: "Factor", operators: ["STAR", "SLASH"]))
             return make("Term", node, factors)
         case "Factor":
+            if node.origin == .recovered && node.children.isEmpty {
+                return make("MissingFactor", node)
+            }
             if node.children.count == 1, let leaf = node.children.first {
                 if leaf.kind == "IDENTIFIER" { return make("Identifier", leaf) }
                 if leaf.kind == "NUMBER" { return make("Number", leaf) }

@@ -178,7 +178,8 @@ Permanent `RecoveredCSTParityTests` establish:
 - The same projection in recovery mode on the 21 valid-source corpus entries.
 - A deletion campaign over all five shared mutation seeds: **43 matching-repair
   cases** have exact CST and semantic parity, **25** remain incomplete with no
-  complete analysis input, and **9** complete using different repair policies.
+  complete analysis input (seven now provide separate partial analysis), and
+  **9** complete using different repair policies.
   The last category is reported separately; equality is never manufactured by
   changing either result or dropping semantic evidence.
 - No authored identity for inserted semantic tokens; no complete-result input
@@ -198,9 +199,9 @@ and inserts `end` and a new period at EOF. Bindings agree, but concrete terminal
 history and scope/source envelopes need not. This is evidence of a real policy
 difference, not exact recovered-CST parity.
 
-## Partial assignment RHS analysis
+## Partial assignment expression analysis
 
-For `x := ;` or `x := end`, LL already reaches a grammar FOLLOW token and resumes
+For `x := ;`, `x := x + ;` or `x := x * end`, LL already reaches a grammar FOLLOW token and resumes
 the surrounding production. The new opt-in `parseWithRecoverySyntax` result
 retains that abandoned nonterminal as a typed hole rather than erasing its
 identity into a bare `.empty`. It uses Parser's generic tree and original input
@@ -211,17 +212,23 @@ The PL/0 trial exposes `partialAnalysis` only when:
 
 - LL finishes the enclosing Program recovery path, with diagnostics and no
   independent repair edits.
-- Every hole is an entire Expression in the RHS slot of an authored
-  `IDENTIFIER ASSIGN Expression` statement, before an authored `;` or `end`.
+- Every hole is an Expression, Term or Factor within the arithmetic RHS of an
+  authored `IDENTIFIER ASSIGN Expression` statement, before an authored `;`,
+  `end` or closing `)`.
+- Assignment provenance propagates only through existing arithmetic grammar
+  roles, including operator tails and parentheses; it does not enter conditions
+  or declarations.
 - All original source tokens survive in order and the existing CST-role
   projection accepts the remaining grammar derivation.
 
-The partial CST contains zero-width recovered `MissingExpression` nodes and no
-synthetic identifier or number terminals. The existing `PL0SemanticAnalyzer`
+The partial CST contains zero-width recovered `MissingExpression`, `MissingTerm`
+or `MissingFactor` nodes and no synthetic identifier or number terminals. The existing `PL0SemanticAnalyzer`
 builds declarations, scopes, references and navigation from retained source just
-as before. Unsupported holes, missing targets, inner expression operands, EOF
-truncation and independent repairs continue to abstain from partial adoption.
-These are deliberate limits of the first increment, not whole-language coverage.
+as before. Authored operands, operators and following statements remain source
+syntax; no default numeric value is substituted. Unsupported contexts, missing
+targets, ambiguous operator runs, EOF truncation and independent repairs continue
+to abstain from partial adoption. These are deliberate limits, not whole-language
+coverage.
 
 ```swift
 let evidence = try PL0GrammarCSTTrial().parseRecovering(prepared)
@@ -239,16 +246,38 @@ execute synthesized source. Valid and completely repaired inputs keep their
 existing complete-result contract and have no partial analysis.
 
 `PartialAssignmentAnalysisTests` covers the requested loop, a hole before `end`,
-nested local scopes, later procedures/calls, multiple RHS holes and Unicode/CRLF
-trivia. Semantic facts and navigation agree with the independent reference parser
+nested local scopes, later procedures/calls, multiple RHS/operand holes and
+Unicode/CRLF trivia. Operand cases include unary minus, division, parenthesized
+arithmetic and a following independent semantic error. Semantic facts and navigation agree with the independent reference parser
 for unaffected syntax. Missing-RHS typing cycles do not carry bindings across
 revisions, and compiler rejection is tested. The shared LL tests compare classic
 and annotated recovery runs, source ordinals after skips, inserted terminals,
 genuine epsilon and boundary unwinding. Parsing metrics stop before semantic
 construction; total trial elapsed time includes partial semantic construction.
 
-This adds optional provenance capture and a narrow kit projection/eligibility
-check. It adds no new tree framework, binding implementation, source scanner or
+### Operand-hole increment
+
+The existing LL capture already identifies required `Term` and `Factor` holes.
+This increment extends only PL/0's eligibility and role projection; no LL/Parser
+API or semantic binding implementation changes are needed.
+
+The four formerly unsupported numeric-deletion cases now retain partial
+analysis: missing terms after `+` in loop/procedure bodies and before `)`, and a
+missing factor after `*`. The deletion campaign keeps **43 matching complete
+repairs, 25 incomplete cases and 9 differing policies**, while partial-analysis
+coverage rises from **3 to 7 of the 25 incomplete cases**. These seven still have
+`complete == false`, no validated complete tree, and no complete `parse` result.
+The other 18 remain outside partial adoption.
+
+Regression tests compare the resulting semantic facts, scopes, diagnostics,
+Go to Definition and visible-symbol queries against the independent reference
+analyzer. They verify exact hole kinds/UTF-16 anchors, preservation of authored
+terminal identities and lossless source, and continued compiler rejection.
+Required operands are never replaced by invented literals or names. Existing
+whole-RHS and valid/fully repaired outcomes retain their contracts.
+
+The partial-analysis work uses optional provenance capture and a narrow kit
+projection/eligibility check. It adds no new tree framework, binding implementation, source scanner or
 Parser-package API. Production editing remains unchanged.
 
 The native candidate is **not ready for production adoption**. Parity is now

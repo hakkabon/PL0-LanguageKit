@@ -147,6 +147,7 @@ struct RecoveredCSTParityTests {
     @Test func deletionCampaignComparesEveryMatchingRepairWithoutNormalizingDifferences() throws {
         var compared = 0
         var partial = 0
+        var partiallyAnalyzable = 0
         var different = 0
         for source in PL0ConformanceCorpus.mutationSeeds {
             let original = PL0Frontend().prepare(IncrementalParsing.SourceSnapshot(text: source))
@@ -159,6 +160,11 @@ struct RecoveredCSTParityTests {
                 let evidence = try PL0GrammarCSTTrial().parseRecovering(prepared)
                 guard let candidate = evidence.parse else {
                     #expect(evidence.validatedTree == nil)
+                    if let analysis = evidence.partialAnalysis {
+                        #expect(!evidence.complete && !analysis.parse.diagnostics.isEmpty)
+                        _ = try compareSemantics(prepared, reference: reference, candidate: analysis.parse)
+                        partiallyAnalyzable += 1
+                    }
                     partial += 1
                     continue
                 }
@@ -173,8 +179,8 @@ struct RecoveredCSTParityTests {
                 _ = try compareSemantics(prepared, reference: reference, candidate: candidate)
             }
         }
-        #expect(compared > 0 && partial > 0 && different > 0)
-        print("Recovered parity deletion campaign: \(compared) matching repairs, \(partial) incomplete, \(different) different repair policies")
+        #expect(compared > 0 && partial > 0 && different > 0 && partiallyAnalyzable > 0)
+        print("Recovered parity deletion campaign: \(compared) matching repairs, \(partial) incomplete (\(partiallyAnalyzable) with partial analysis), \(different) different repair policies")
     }
 
     @Test func recoveredExperimentBundlePreservesNativeEvidence() throws {
