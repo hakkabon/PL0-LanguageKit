@@ -42,7 +42,7 @@ public struct PL0GrammarCSTTrial {
             return Terminal(string: rule.name)
         }
         parser = LLParser(grammar: pl0EcosystemGrammar(languageKit.artifact),
-                          eofCompletionTerminals: Set(finite))
+                          eofCompletionTerminals: Set(finite), continuationInsertionTerminals: Set(finite))
     }
 
     public func parse(_ prepared: PL0PreparedFrontend) throws -> PL0ParseResult {

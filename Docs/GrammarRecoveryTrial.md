@@ -110,6 +110,41 @@ never receive invented identifier or number tokens. Empty input also remains
 incomplete: legacy panic recovery may label its abandoned start rule `recovered`,
 but the trial's strict replay does not certify it.
 
+### One missing semicolon, `then` or `do` across expression tails
+
+Four previously differing-policy cases now insert one structural token and
+retain the following statement instead of deleting its authored tokens:
+
+| Missing token | Source fragment | Previous native result | Current result |
+| --- | --- | --- | --- |
+| `;` | `x := 0 while x < 4 do ...` | Deleted the loop | One semicolon insertion |
+| `;` | `x := 0 call p` | Deleted the call | One semicolon insertion |
+| `do` | `while x < 4 x := x + 1` | Deleted body tokens before inserting `do` | One `do` insertion |
+| `then` | `if odd x x := (x + 1) * 2` | Deleted body tokens and inserted `then` too late | One `then` insertion |
+
+The experimental adapter supplies `continuationInsertionTerminals` from the same
+compiled `.literal` lexical definitions as its EOF vocabulary. There is no
+PL/0-specific structural-token table or recognizer. LL considers only permitted
+fixed tokens in the failed nullable rule's FOLLOW set, proving each candidate
+plus two real input tokens through the actual pending grammar. Multiple valid
+spellings, required operands, invalid lookahead or an exhausted prediction budget
+make this path abstain. A missing relational/arithmetic operator is not resolved
+by arbitrarily choosing an operator.
+
+The proven token acts as temporary lookahead across nullable expression tails
+and recursive statement-list productions. It becomes one original-coordinate
+repair only when LL reaches its exact terminal slot, without consuming source.
+Memo hits are disabled while completing that recovery; the existing session
+contract already excludes repaired revisions from later reuse. Active boundary
+rules retain priority over this opt-in continuation path. Strict parsing and the
+production reference frontend are unchanged.
+
+The four permanent fixtures assert exact insertion kind/offset, original-token
+retention, no skipped terminals, strict replay and exact recovered CST/semantic
+parity. The deletion campaign moves from 39/25/13 to **43 matching repairs,
+25 incomplete cases and 9 different policies**. The remaining categories are not
+silently counted as parity successes.
+
 ## Recovered CST and semantic parity
 
 The strict and recovered paths now share their result builder, native-to-source
@@ -134,14 +169,14 @@ history from the inspector.
 
 Permanent `RecoveredCSTParityTests` establish:
 
-- Exact CST equality for 21 targeted malformed examples: structure, roles,
+- Exact CST equality for 25 targeted malformed examples: structure, roles,
   source ranges, origins and terminal dispositions. Repair actions also match.
 - Exact symbols, references, scopes, semantic tokens and semantic diagnostics,
   plus Go to Definition and visible-symbol queries at authored identifiers.
 - The same projection in recovery mode on the 21 valid-source corpus entries.
-- A deletion campaign over all five shared mutation seeds: **39 matching-repair
+- A deletion campaign over all five shared mutation seeds: **43 matching-repair
   cases** have exact CST and semantic parity, **25** remain incomplete with no
-  canonical analysis input, and **13** complete using different repair policies.
+  canonical analysis input, and **9** complete using different repair policies.
   The last category is reported separately; equality is never manufactured by
   changing either result or dropping semantic evidence.
 - No authored identity for inserted semantic tokens; no semantic input from an
@@ -177,14 +212,14 @@ benchmark or a production performance claim.
 
 ## Next focused gate
 
-Review the 13 different-policy and 25 incomplete deletion cases for quality,
+Review the 9 different-policy and 25 incomplete deletion cases for quality,
 then establish native incremental CST/binding parity and release-mode
 responsiveness. Keep the reference oracle independent until the adoption gates
 pass. Do not add PL/0 token-scanning rescue logic or normalize away divergent
 repairs to obtain a passing comparison.
 
 For development this trial requires the local LL-Parsing checkout containing
-`LLRecoveryReplay` and the EOF completion policy
+`LLRecoveryReplay`, EOF completion and finite continuation insertion
 (`swift package edit LL-Parsing --path ../LL-Parsing`). A public
 LL release and a corresponding minimum-version update are required before the
 trial can build from published dependencies alone. No release is made here.

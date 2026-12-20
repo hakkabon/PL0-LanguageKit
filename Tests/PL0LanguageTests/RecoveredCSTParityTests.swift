@@ -10,6 +10,17 @@ import Testing
 struct RecoveredCSTParityTests {
     // These fixtures deliberately exercise matching repairs. A different repair
     // policy is a separate comparison, never an excuse to normalize away syntax.
+    struct ContinuationCase {
+        let source: String
+        let kind: PL0TokenKind
+        let offset: Int
+    }
+    static let continuations: [ContinuationCase] = [
+        .init(source: "var x; begin x := 0 while x < 4 do x := x + 1 end.", kind: .semicolon, offset: 20),
+        .init(source: "var x; procedure p; begin x := x + 1 end; begin x := 0 call p end.", kind: .semicolon, offset: 55),
+        .init(source: "var x; begin x := 0; while x < 4  x := x + 1 end.", kind: .doKeyword, offset: 34),
+        .init(source: "var x; begin if odd x  x := (x + 1) * 2 end.", kind: .then, offset: 23),
+    ]
     static let matchingSources = [
         "var x x := 1.",
         "const a=1 var x; x:=a.",
@@ -32,7 +43,7 @@ struct RecoveredCSTParityTests {
         "var x; begin x:=1 //😀\r\n",
         "var x; begin :=0 end.",
         "var x; begin :=x+1 end.",
-    ]
+    ] + continuations.map(\.source)
 
     @Test(arguments: matchingSources)
     func recoveredSyntaxAndBindingsMatchReference(_ text: String) throws {
@@ -65,6 +76,21 @@ struct RecoveredCSTParityTests {
             _ = try compiler.compile(PL0Analysis(prepared: prepared, parse: candidate, semantics: semantics))
             Issue.record("Recovery evidence must not silently authorize compilation")
         } catch PL0CompilationError.syntax { /* Expected: diagnostics remain attached. */ }
+    }
+
+    @Test(arguments: continuations)
+    func fixedContinuationRepairRetainsTheFollowingStatement(_ example: ContinuationCase) throws {
+        let prepared = PL0Frontend().prepare(IncrementalParsing.SourceSnapshot(text: example.source, revision: .init(38)))
+        let evidence = try PL0GrammarCSTTrial().parseRecovering(prepared)
+        let candidate = try #require(evidence.parse)
+        #expect(candidate.recoveryActions == [.insert(kind: example.kind, at: example.offset)])
+        #expect(candidate.diagnostics.count == 1)
+        #expect(candidate.diagnostics.first?.expected == [example.kind])
+        let original = prepared.lexed.tokens.filter { $0.kind != .endOfFile }
+        #expect(evidence.sourceMap.tokens.compactMap(\.originalTokenIndex) == Array(original.indices))
+        #expect(evidence.sourceMap.editRanges == [.init(location: example.offset, length: 0)])
+        #expect(candidate.syntaxTree.terminals.filter { $0.disposition == .skipped }.isEmpty)
+        #expect(candidate.syntaxTree.terminals.filter { $0.disposition == .missing }.map(\.kind) == [example.kind])
     }
 
     private func compareSemantics(_ prepared: PL0PreparedFrontend, reference: PL0ParseResult,
