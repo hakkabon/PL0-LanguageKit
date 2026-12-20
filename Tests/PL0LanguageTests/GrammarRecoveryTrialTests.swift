@@ -24,12 +24,12 @@ struct GrammarRecoveryTrialTests {
         let complete: Bool
     }
     static let cases: [RecoveryCase] = [
-        .init(source: "var x x := 1.", candidateCost: 4, referenceCost: 1, complete: false),
-        .init(source: "begin call p.", candidateCost: 1, referenceCost: 3, complete: false),
+        .init(source: "var x x := 1.", candidateCost: 1, referenceCost: 1, complete: true),
+        .init(source: "begin call p.", candidateCost: 1, referenceCost: 3, complete: true),
         .init(source: "var x; x := (1 + 2.", candidateCost: 1, referenceCost: 1, complete: true),
         .init(source: "var x; x := 1", candidateCost: 0, referenceCost: 1, complete: false),
         .init(source: "var x; x := 1. .", candidateCost: 1, referenceCost: 1, complete: true),
-        .init(source: "const a = 1 var x; x := a.", candidateCost: 2, referenceCost: 1, complete: true),
+        .init(source: "const a = 1 var x; x := a.", candidateCost: 1, referenceCost: 1, complete: true),
         .init(source: "/*😀*/\r\nvar x; begin x := (1 + 2 end.", candidateCost: 1, referenceCost: 1, complete: true),
     ]
 
@@ -48,12 +48,12 @@ struct GrammarRecoveryTrialTests {
         #expect(reference.recoveryActions.reduce(0) { $0 + $1.cost } == example.referenceCost)
         #expect(candidate.complete == example.complete)
         let expectedAnchors: [String: [SourceRange]] = [
-            "var x x := 1.": [.init(location: 6, length: 7)],
-            "begin call p.": [.init(location: 12, length: 1)],
+            "var x x := 1.": [.init(location: 6, length: 0)],
+            "begin call p.": [.init(location: 12, length: 0)],
             "var x; x := (1 + 2.": [.init(location: 18, length: 0)],
             "var x; x := 1": [],
             "var x; x := 1. .": [.init(location: 15, length: 1)],
-            "const a = 1 var x; x := a.": [.init(location: 12, length: 5)],
+            "const a = 1 var x; x := a.": [.init(location: 12, length: 0)],
             "/*😀*/\r\nvar x; begin x := (1 + 2 end.": [.init(location: 33, length: 0)],
         ]
         #expect(candidate.sourceMap.editRanges == expectedAnchors[source])
@@ -82,6 +82,62 @@ struct GrammarRecoveryTrialTests {
             } else { #expect(token.range.length == 0) }
         }
         print("Recovery trial: \(source.debugDescription), candidate cost \(candidate.repairCost), reference cost \(reference.recoveryActions.reduce(0) { $0 + $1.cost }), ns \(candidate.elapsedNanoseconds), anchors \(candidate.sourceMap.editRanges.map { "\($0.location):\($0.length)" })")
+    }
+
+    struct SeparatorCase {
+        let source: String
+        let names: [String]
+        let repairs: Int
+    }
+    static let separators: [SeparatorCase] = [
+        .init(source: "var x x := 1.", names: ["x"], repairs: 1),
+        .init(source: "const a = 1 var x; x := a.", names: ["a", "x"], repairs: 1),
+        .init(source: "const a=1,b=2 var x,y; begin x:=a; y:=b end.", names: ["a", "b", "x", "y"], repairs: 1),
+        .init(source: "const a=1 var x begin x:=a end.", names: ["a", "x"], repairs: 2),
+        .init(source: "procedure p; var x x:=1; call p.", names: ["p", "x"], repairs: 1),
+        .init(source: "var x procedure p; begin x:=1 end; call p.", names: ["x", "p"], repairs: 1),
+        .init(source: "/*😀*/\r\nvar x\r\nbegin x:=1 end.", names: ["x"], repairs: 1),
+    ]
+
+    @Test(arguments: separators)
+    func declarationSeparatorsRetainGrammarOwnedDeclarations(_ example: SeparatorCase) throws {
+        let prepared = PL0Frontend().prepare(IncrementalParsing.SourceSnapshot(text: example.source, revision: .init(6)))
+        let candidate = try PL0GrammarCSTTrial().parseRecovering(prepared)
+        let tree = try #require(candidate.validatedTree)
+        #expect(candidate.recovery.status == .recovered)
+        #expect(candidate.repairCost == example.repairs)
+        #expect(candidate.recovery.recoveryEdits.count == example.repairs)
+        for edit in candidate.recovery.recoveryEdits {
+            guard case .insert(let terminal, _) = edit else {
+                Issue.record("Missing separators must not delete declarations or statements")
+                continue
+            }
+            #expect(terminal.description == "\"SEMICOLON\"")
+        }
+        // Every authored token survives in order. Inserted punctuation has no
+        // authored identity and cannot masquerade as a declaration name.
+        let original = prepared.lexed.tokens.filter { $0.kind != .endOfFile }
+        #expect(candidate.sourceMap.tokens.compactMap(\.originalTokenIndex) == Array(original.indices))
+        #expect(candidate.sourceMap.tokens.filter { $0.originalTokenIndex == nil }.count == example.repairs)
+        #expect(candidate.sourceMap.editRanges.allSatisfy { $0.length == 0 })
+        #expect(candidate.recovery.diagnostics.allSatisfy { $0.reason == .missingToken })
+        #expect(declarationNames(tree, source: example.source) == example.names)
+        verifyLeaves(candidate, source: example.source)
+    }
+
+    /// Test oracle over native grammar roles, not a production semantic adapter.
+    private func declarationNames(_ tree: ParseTree, source: String) -> [String] {
+        guard case .node(let rule, let children) = tree else { return [] }
+        let nameIndex: Int? = switch rule.name {
+        case "ConstDefinition": 0
+        case "VarPart", "MoreVars", "Procedures": 1
+        default: nil
+        }
+        var names: [String] = []
+        if let index = nameIndex, children.indices.contains(index), case .leaf(let range) = children[index] {
+            names.append(String(source[range]))
+        }
+        return names + children.flatMap { declarationNames($0, source: source) }
     }
 
     /// Every deletion is a fresh prepared revision: this is a recovery campaign,

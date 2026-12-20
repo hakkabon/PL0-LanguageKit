@@ -42,20 +42,44 @@ in a panic skip). Costs measure policy differences; the cheapest repair is not
 necessarily the intended repair. The permanent tests record both engines' costs
 and candidate whole-input completion separately.
 
-| Broken source | Native LL cost | Reference cost | Strict candidate replay |
+| Broken source | Initial → current LL cost | Reference cost | Strict candidate replay |
 | --- | ---: | ---: | --- |
-| `var x x := 1.` | 4 | 1 | Incomplete |
-| `begin call p.` | 1 | 3 | Incomplete |
+| `var x x := 1.` | 4 → 1 | 1 | Incomplete → complete |
+| `begin call p.` | 1 → 1 | 3 | Incomplete → complete |
 | `var x; x := (1 + 2.` | 1 | 1 | Complete |
 | `var x; x := 1` | 0 | 1 | Incomplete |
 | `var x; x := 1. .` | 1 | 1 | Complete |
-| `const a = 1 var x; x := a.` | 2 | 1 | Complete, higher cost |
+| `const a = 1 var x; x := a.` | 2 → 1 | 1 | Complete; now preserves the variable declaration |
 | Unicode/CRLF prefix, missing `)` before `end` | 1 | 1 | Complete |
 
-The native candidate is **not ready for production adoption**. Missing declaration
-separators, missing `end`, and missing final punctuation are explicit blockers.
-A complete repaired program also need not preserve the author's intent: the
-higher-cost declaration repair needs review before it can count as quality parity.
+### Missing declaration separators
+
+LL now examines the actual pending grammar continuation before panic-skipping a
+nullable tail. Recovery selects a nullable production only when it is unique,
+the next pending terminal belongs to its FOLLOW set, and inserting that terminal
+would expose a continuation matching the next **two** input tokens without any
+further repair. Normal terminal recovery then inserts the separator. There is no
+PL/0-specific rule name, keyword, token-scanning fallback or additional parser in
+this implementation.
+
+The two-token check distinguishes an assignment from a malformed declaration
+list starting with the same identifier category. Ambiguous nullable productions
+or continuation predictions, mandatory tails, EOF, and a next token that already
+matches the separator do not authorize this shortcut. Prediction is bounded by
+`max(32, 2 * productionCount)` steps; when that evidence is unavailable the
+existing recovery policy remains in effect. Strict parsing behavior is unchanged.
+
+Seven declaration fixtures now prove insertion-only recovery, original-token
+retention, expected declaration names from native grammar nodes, zero-width
+repair anchors, and strict whole-input replay. They include multiple names,
+consecutive missing separators, a nested procedure body, a following procedure,
+and Unicode/CRLF trivia. The same grammar-continuation rule repairs a missing
+`end` in `begin call p.` without deleting its period. This is evidence for that
+fixture, not a claim that all missing-block-delimiter cases are solved.
+
+The native candidate is **not ready for production adoption**. Missing final
+punctuation at EOF remains an explicit blocker, and recovered semantic/CST parity
+has not yet been established. The production reference parser remains unchanged.
 
 Tests retain valid-input CST/binding/compiler parity from the earlier trial and
 exercise insertion/deletion source ownership and failure to certify an abandoned
@@ -66,8 +90,8 @@ is claimed by this API.
 
 ## Next focused gate
 
-Improve LL recovery's grammar-owned continuation behavior on these fixtures, with
-shared engine tests, before adopting a recovered CST projection. Do not implement
+Extend grammar-owned recovery evidence to missing final punctuation at EOF,
+then establish recovered CST/semantic parity before considering production adoption. Do not implement
 PL/0 token-scanning rescue logic. Recovered semantic/CST parity, native incremental
 reuse and release-mode responsiveness still need independent evidence. Keep the
 reference production path until those gates pass.
