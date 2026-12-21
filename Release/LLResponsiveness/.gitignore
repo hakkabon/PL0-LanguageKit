@@ -1,0 +1,3 @@
+# Raw samples are retained in samples.json; execution exports/logs are transient.
+*.log
+records/

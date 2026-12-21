@@ -99,5 +99,6 @@ invalidations**. These are observed work counters, not latency measurements or
 fixed performance thresholds.
 
 This establishes the stated correctness and reuse trial, not production adoption
-or full malformed-language coverage. The next gate is release-mode responsiveness
-with the whole editing loop and an explicit decision about native integration.
+or full malformed-language coverage. The [release responsiveness campaign](GrammarLLResponsiveness.md) now compares
+these kernels, with explicit timing and recovery-policy limits. Actual editor-loop
+responsiveness and a production integration decision remain separate gates.

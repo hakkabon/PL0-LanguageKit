@@ -1,0 +1,12 @@
+[
+  {
+    "statements": 750,
+    "scenario": "missing-operand",
+    "status": "crashed",
+    "signal": 10,
+    "sampleCount": 0,
+    "attribution": "grammar-ll partial eligibility: TrialPartialSyntax.supports",
+    "diagnosis": "stack exhaustion at worker-thread stack guard",
+    "evidence": "partial-recovery-crash.md"
+  }
+]
