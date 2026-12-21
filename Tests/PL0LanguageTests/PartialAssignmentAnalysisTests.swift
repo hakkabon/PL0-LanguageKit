@@ -108,7 +108,7 @@ struct PartialAssignmentAnalysisTests {
     @Test(arguments: ["", "var", "call", "var x; x:=", "var x; begin x:=1+",
                      "var x; begin if then x:=1 end.", "var x; begin :=end.",
                      "var x; begin x:=odd; x:=1 end.", "var x; begin x:=; x:=1 end",
-                     "var x; begin if x then x:=1 end.",
+                     "var x; begin if x* then x:=1 end.",
                      "var x; begin while < do x:=1 end.",
                      "var x; begin x:=x**2 end.", "var x; begin x:=x 1 end."])
     func unsupportedHolesAndIndependentRepairsRemainOutsidePartialAdoption(_ source: String) throws {

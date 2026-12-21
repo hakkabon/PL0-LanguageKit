@@ -37,7 +37,7 @@ struct PartialRelationTests {
         try assertPartialSemanticServices(prepared, analysis: analysis)
     }
 
-    @Test(arguments: ["var x; begin if x then x:=1 end.", "var x; begin while 4 do x:=1 end.",
+    @Test(arguments: ["var x; begin if x+ then x:=1 end.", "var x; begin while 4* do x:=1 end.",
                      "var x; begin while x 4 x:=1 end.", "var x; begin while x 4 do x:=1 end",
                      "var x; begin while x (4+) do x:=1 end."])
     func unsupportedFramesAndOperandsDoNotGainPartialAdoption(_ source: String) throws {

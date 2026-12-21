@@ -93,7 +93,7 @@ struct PartialConditionAnalysisTests {
 
     @Test(arguments: [
         "var x; begin if then x:=1 end.",
-        "var x; begin if x then x:=1 end.",
+        "var x; begin if x/ then x:=1 end.",
         "var x; begin while < do x:=1 end.",
         "var x; begin if x 4+ then x:=1 end.",
         "var x; begin odd then x:=1 end.",

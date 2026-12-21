@@ -43,7 +43,8 @@ public struct PL0GrammarCSTTrial {
         }
         parser = LLParser(grammar: pl0EcosystemGrammar(languageKit.artifact),
                           eofCompletionTerminals: Set(finite), continuationInsertionTerminals: Set(finite),
-                          continuationHoleNonterminals: [.init(name: "Relation")])
+                          continuationHoleNonterminals: [.init(name: "Relation")],
+                          requiredSuffixBoundaries: [Terminal(string: "THEN"), Terminal(string: "DO")])
     }
 
     public func parse(_ prepared: PL0PreparedFrontend) throws -> PL0ParseResult {
@@ -317,6 +318,12 @@ private struct TrialCSTProjection {
             }
             let fields = try parts(node, ["Expression", "Relation", "Expression"])
             if fields[1].origin == .recovered && fields[1].children.isEmpty {
+                if fields[2].origin == .recovered && fields[2].children.isEmpty {
+                    // The source does not establish odd versus a comparison.
+                    // Retain the authored value without claiming either form.
+                    return make("IncompleteCondition", node, [try project(fields[0]),
+                        make("MissingConditionTail", fields[1])])
+                }
                 return make("Comparison", node, [try project(fields[0]),
                     make("MissingRelation", fields[1]), try project(fields[2])])
             }

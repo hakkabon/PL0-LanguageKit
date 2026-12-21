@@ -10,6 +10,7 @@ enum TrialPartialSyntax {
         case assignmentTarget
         case constantName
         case relation
+        case conditionTail(follower: PL0TokenKind)
         case arithmetic(followers: [PL0TokenKind])
         case condition(follower: PL0TokenKind)
     }
@@ -27,6 +28,8 @@ enum TrialPartialSyntax {
             case .leaf(.hole(let rule, let index)):
                 guard tokens.indices.contains(index) else { return false }
                 switch context {
+                case .conditionTail(let follower):
+                    guard ["Relation", "Expression"].contains(rule.name), tokens[index].kind == follower else { return false }
                 case .relation:
                     guard rule.name == "Relation" else { return false }
                 case .constantName:
@@ -75,8 +78,10 @@ enum TrialPartialSyntax {
                         entries[1] = .arithmetic(followers: [closing, .rightParen])
                     } else if children.count == 3,
                               case .leaf(.hole(let relation, _)) = children[1], relation.name == "Relation" {
-                        // Both operands must be fully authored derivations. Do
-                        // not infer odd, an operator spelling, or another value.
+                        // An authored left operand is mandatory. Either retain
+                        // a fully authored right operand, or mark the whole tail
+                        // incomplete at its clause boundary. Never infer odd,
+                        // an operator spelling, or another value.
                         func sourceOnly(_ tree: LLRecoverySyntaxTree) -> Bool {
                             switch tree {
                             case .leaf(.source): return true
@@ -85,9 +90,17 @@ enum TrialPartialSyntax {
                             }
                         }
                         guard case .node(let left, _) = children[0], left.name == "Expression",
-                              case .node(let right, _) = children[2], right.name == "Expression",
-                              sourceOnly(children[0]), sourceOnly(children[2]) else { return false }
-                        entries[1] = .relation
+                              sourceOnly(children[0]) else { return false }
+                        if case .leaf(.hole(let right, _)) = children[2], right.name == "Expression" {
+                            // A clause delimiter proves where the unfinished
+                            // condition ends; it does not prove the intended form.
+                            entries[1] = .conditionTail(follower: closing)
+                            entries[2] = .conditionTail(follower: closing)
+                        } else {
+                            guard case .node(let right, _) = children[2], right.name == "Expression",
+                                  sourceOnly(children[2]) else { return false }
+                            entries[1] = .relation
+                        }
                     } else if children.count == 3,
                               case .node(let relation, let fields) = children[1], relation.name == "Relation",
                               fields.count == 1, let operation = authoredKind(fields[0]), operation.isRelationalOperator {

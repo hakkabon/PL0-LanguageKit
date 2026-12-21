@@ -178,7 +178,7 @@ Permanent `RecoveredCSTParityTests` establish:
 - The same projection in recovery mode on the 21 valid-source corpus entries.
 - A deletion campaign over all five shared mutation seeds: **39 matching-repair
   cases** have exact CST and semantic parity, **30** remain incomplete with no
-  complete analysis input (18 now provide separate partial analysis), and
+  complete analysis input (19 now provide separate partial analysis), and
   **8** complete using different repair policies.
   The last category is reported separately; equality is never manufactured by
   changing either result or dropping semantic evidence.
@@ -216,9 +216,12 @@ The PL/0 trial exposes `partialAnalysis` only when:
   a condition with an authored `odd` predicate or relational operator, or an
   AssignmentTarget immediately before an authored `:=` and a supported RHS, or
   a ConstantName before an authored `=` and numeric value, or a Relation between
-  two fully authored expressions in an authored clause frame.
+  two fully authored expressions in an authored clause frame, or an unfinished
+  Relation/Expression suffix after one fully authored expression at that frame's
+  authored `then`/`do` boundary.
 - A condition also requires the enclosing authored `if`/`then` or `while`/`do`
-  frame. A missing whole condition or operator does not establish a value frame.
+  frame. A missing whole condition does not establish a value frame. An absent
+  operator requires the explicit authored-operand or incomplete-tail proof above.
 - Value provenance propagates only through existing arithmetic grammar roles,
   including operator tails and parentheses. Assignment values may end at `;`,
   `end` or `)`. Condition values may end at the corresponding authored relational
@@ -229,13 +232,15 @@ The PL/0 trial exposes `partialAnalysis` only when:
 
 The partial CST contains zero-width recovered `MissingExpression`, `MissingTerm`
 or `MissingFactor` nodes (plus `MissingAssignmentTarget` or `MissingConstantName` for absent names, and
-`MissingRelation` for an absent comparison operator),
+`MissingRelation` for an absent comparison operator, or `MissingConditionTail`
+inside an explicitly incomplete condition),
 and no synthetic identifier or number terminals. The existing `PL0SemanticAnalyzer`
 builds declarations, scopes, references and navigation from retained source just
 as before. Authored operands, operators and following statements remain source
 syntax; no default numeric value is substituted. Unsupported contexts, missing
-predicates/clause delimiters, operators outside the supported Relation slot, a missing target together with an absent
-whole RHS, ambiguous operator runs, EOF
+clause delimiters, condition forms outside the supported incomplete-tail case,
+operators outside the supported Relation slot, a missing target together with an
+absent whole RHS, ambiguous operator runs, EOF
 truncation and independent repairs continue
 to abstain from partial adoption. These are deliberate limits, not whole-language
 coverage.
@@ -446,6 +451,47 @@ semantic/execution parity and mutation campaigns.
 
 Development requires the local LL checkout with this opt-in API; no dependency
 versions or ModEdit pins were changed by this increment.
+
+## Incomplete conditions at authored clause boundaries
+
+`if x then ...` and `while x do ...` now preserve the authored expression and
+body without inferring `odd`, a relational spelling, or another operand. The
+candidate grammar has already recognized an Expression prefix; it does not
+establish the author's intended condition form. Projection therefore emits
+`IncompleteCondition(Expression, MissingConditionTail)`, not Comparison or
+OddCondition. The tail is a zero-width recovered node at the authored delimiter.
+Native LL provenance separately retains the missing Relation and Expression
+slots; neither is turned into a source token or semantic value.
+
+The shared opt-in `requiredSuffixBoundaries` policy begins only at an authorized
+hole role. Remaining direct production siblings must be required nonterminals;
+the proof stops at their immediate parent reduction and requires the exact
+configured enclosing delimiter next. That delimiter and the following real token
+must match the normal continuation. It never crosses a required terminal,
+nullable sibling or another reduction. Lexical errors and active boundary
+policies retain priority. Default recovery and strict parsing are unchanged.
+
+PL/0 authorizes THEN/DO boundaries and additionally requires a fully authored
+left expression and matching authored `if`/`then` or `while`/`do` frame. An absent
+whole expression, incomplete left arithmetic, a missing/mismatched frame, or
+independent repair edits still abstain. Existing supported body holes may
+coexist. Source operands and body bindings use the unchanged semantic analyzer;
+unknown names retain their own diagnostics and compilation remains blocked.
+
+The deletion campaign now has **39 matching complete repairs, 30 incomplete
+cases (19 with partial analysis), and 8 differing policies**. Eleven incomplete
+cases remain outside adoption. Tests cover arithmetic prefixes, nested bodies,
+procedure scopes, constants, Unicode/CRLF, unknown names, multiple conditions,
+body holes, rejected frames/operands, and typing either a predicate or relation
+back in. Source identity, original terminal order, native diagnostics, independent
+reference semantic facts and navigation, and compiler rejection remain checked.
+No source scanner, semantic implementation or grammar rule was added.
+Validation passes **121 LL tests and 200 PL/0 tests**, including valid-source CST,
+semantic/execution parity and mutation campaigns.
+
+Development uses the local LL checkout containing this opt-in API. ModEdit and
+its public dependency pins are unchanged; production parser adoption remains a
+separate gate.
 
 The partial-analysis work uses optional provenance capture and a narrow kit
 projection/eligibility check. It adds no new tree framework, binding implementation, source scanner or
