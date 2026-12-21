@@ -1,0 +1,3 @@
+# Full host sampling output is retained locally; checked-in summaries are compact.
+*.sample.txt
+*.log

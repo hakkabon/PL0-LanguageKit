@@ -1,0 +1,16 @@
+{
+  "scenario": "750-statement missing-end native-only accepted-baseline/recovery loop",
+  "requestedDurationSeconds": 10,
+  "intervalMilliseconds": 2,
+  "mainThreadSamples": 3973,
+  "recoveryRootSamples": 2803,
+  "traceSubtreeSamples": {
+    "recovery": 2259,
+    "baseline": 722
+  },
+  "recoveryTraceFraction": 0.805922226186229,
+  "allTraceFraction": 0.7503146237100428,
+  "note": "Trace counts are inclusive disjoint call-tree subtrees, not elapsed timings. Profiling is separate from latency measurements.",
+  "llCommit": "d1af4ef6198aece1fbd6e2e57aebe94b67b24a92",
+  "loggerSHA256": "716fa7cd6a59e3740ddaf458d15ccee13fd9ae5e91f494451e99c595ab2e3b0b"
+}

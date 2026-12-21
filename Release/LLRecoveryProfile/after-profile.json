@@ -1,0 +1,12 @@
+{
+  "scenario": "750-statement missing-end native-only accepted-baseline/recovery loop",
+  "requestedDurationSeconds": 10,
+  "intervalMilliseconds": 2,
+  "mainThreadSamples": 4049,
+  "recoveryRootSamples": 1898,
+  "traceSubtreeSamples": {},
+  "recoveryTraceFraction": 0.0,
+  "allTraceFraction": 0.0,
+  "loggerSHA256": "f498d20b0972e4b0ab74318061471a3e7125be9d7acbc3a0affd01542d08d42e",
+  "note": "Absent named trace stacks do not imply zero gate cost; enabled checks may be inlined. CPU profiles are separate from latency measurements."
+}

@@ -4,8 +4,8 @@ set -euo pipefail
 # Separate processes keep the slowest scenarios bounded and export each pair
 # directly to JSON; console buffering cannot truncate the measurement records.
 root="$(cd "$(dirname "$0")/.." && pwd)"
-# Keep the original failed baseline unless an output directory is explicit.
-output="${1:-$root/Release/LLResponsiveness/AfterIterativeTraversal}"
+# Preserve earlier campaigns; the default records the lazy-trace follow-up.
+output="${1:-$root/Release/LLResponsiveness/AfterLazyTrace}"
 mkdir -p "$output/records"
 output="$(cd "$output" && pwd)"
 cd "$root"
