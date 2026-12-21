@@ -22,9 +22,26 @@ enum TrialPartialSyntax {
             guard case .leaf(.source(let index)) = tree, tokens.indices.contains(index) else { return nil }
             return tokens[index].kind
         }
-        func visit(_ tree: LLRecoverySyntaxTree, context: Context? = nil) -> Bool {
-            switch tree {
-            case .leaf(.source(let index)): return tokens.indices.contains(index)
+        // Grammar lists are right-recursive and may contain thousands of
+        // siblings. Keep traversal state on the heap rather than growing the
+        // worker thread's call stack. Each queued child carries only its own
+        // semantic context, so context still cannot leak into a statement body.
+        var pending: [(tree: LLRecoverySyntaxTree, context: Context?)] = [(tree, nil)]
+        func sourceOnly(_ tree: LLRecoverySyntaxTree) -> Bool {
+            var pending = [tree]
+            while let current = pending.popLast() {
+                switch current {
+                case .leaf(.source): continue
+                case .node(_, let children): pending.append(contentsOf: children.reversed())
+                default: return false
+                }
+            }
+            return true
+        }
+        while let (current, context) = pending.popLast() {
+            switch current {
+            case .leaf(.source(let index)):
+                guard tokens.indices.contains(index) else { return false }
             case .leaf(.hole(let rule, let index)):
                 guard tokens.indices.contains(index) else { return false }
                 switch context {
@@ -42,7 +59,6 @@ enum TrialPartialSyntax {
                 default: return false
                 }
                 holes += 1
-                return true
             case .node(let rule, let children):
                 // These are semantic entry slots in an already recognized rule,
                 // not another grammar or token scanner. Body statements receive
@@ -82,13 +98,6 @@ enum TrialPartialSyntax {
                         // a fully authored right operand, or mark the whole tail
                         // incomplete at its clause boundary. Never infer odd,
                         // an operator spelling, or another value.
-                        func sourceOnly(_ tree: LLRecoverySyntaxTree) -> Bool {
-                            switch tree {
-                            case .leaf(.source): return true
-                            case .node(_, let children): return children.allSatisfy(sourceOnly)
-                            default: return false
-                            }
-                        }
                         guard case .node(let left, _) = children[0], left.name == "Expression",
                               sourceOnly(children[0]) else { return false }
                         if case .leaf(.hole(let right, _)) = children[2], right.name == "Expression" {
@@ -111,15 +120,18 @@ enum TrialPartialSyntax {
                     }
                 }
                 let arithmetic = ["Expression", "Sign", "Term", "MoreTerms", "Factor", "MoreFactors"].contains(rule.name)
-                return children.enumerated().allSatisfy { index, child in
+                // Reverse the push order to retain the previous left-to-right
+                // validation order without recursive allSatisfy closures.
+                for index in children.indices.reversed() {
+                    let child = children[index]
                     let inherited: Context?
                     if arithmetic, case .arithmetic = context { inherited = context }
                     else { inherited = nil }
-                    return visit(child, context: entries[index] ?? inherited)
+                    pending.append((child, entries[index] ?? inherited))
                 }
             case .leaf(.inserted), .empty: return false
             }
         }
-        return visit(tree) && holes > 0
+        return holes > 0
     }
 }

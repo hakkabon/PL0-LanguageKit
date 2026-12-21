@@ -224,52 +224,71 @@ private struct TrialSourceMapping {
     let sourceMap: ParseRecoverySourceMap
     var ordinal = 0
 
-    mutating func located(_ tree: ParseTree) throws -> SyntaxNode {
-        let first = ordinal
-        switch tree {
-        case .leaf(let range):
-            let span = NSRange(range, in: source)
-            guard sourceMap.tokens.indices.contains(ordinal), kinds.indices.contains(ordinal),
-                  sourceMap.tokens[ordinal].range == SourceRange(location: span.location, length: span.length) else {
-                throw PL0GrammarCSTTrialError.sourceLeafMismatch(ordinal)
-            }
-            let mapped = sourceMap.tokens[ordinal]
-            let kind = kinds[ordinal]
-            ordinal += 1
-            return SyntaxNode(kind: kind.grammarName, range: mapped.range,
-                              origin: mapped.originalTokenIndex == nil ? .recovered : .source)
-        case .node(let rule, let children):
-            let located = try children.map { try self.located($0) }
-            return SyntaxNode(kind: rule.name, range: try span(first, ordinal), children: located)
-        case .empty:
-            return SyntaxNode(kind: "@empty", range: try span(first, first))
-        }
+    private enum Task {
+        case strict(ParseTree)
+        case annotated(LLRecoverySyntaxTree)
+        case reduce(name: String, count: Int, first: Int)
     }
 
-    /// Annotated recovery syntax identifies a missing nonterminal explicitly;
-    /// a hole does not advance the repaired-token ordinal or invent a lexeme.
+    mutating func located(_ tree: ParseTree) throws -> SyntaxNode {
+        try located(.strict(tree))
+    }
+
+    /// A typed hole consumes no input. Both entry points use the same iterative
+    /// emitter so right-recursive grammar lists do not consume the worker stack.
     mutating func located(_ tree: LLRecoverySyntaxTree) throws -> SyntaxNode {
-        let first = ordinal
-        switch tree {
-        case .node(let rule, let children):
-            let located = try children.map { try self.located($0) }
-            return SyntaxNode(kind: rule.name, range: try span(first, ordinal), children: located)
-        case .leaf(.source(let index)):
-            guard tokens.indices.contains(index), sourceMap.originalTokenIndex(at: ordinal) == index else {
-                throw PL0GrammarCSTTrialError.sourceLeafMismatch(ordinal)
+        try located(.annotated(tree))
+    }
+
+    private mutating func located(_ root: Task) throws -> SyntaxNode {
+        var pending = [root]
+        var results: [SyntaxNode] = []
+        while let task = pending.popLast() {
+            switch task {
+            case .strict(.leaf(let range)):
+                let extent = NSRange(range, in: source)
+                guard sourceMap.tokens.indices.contains(ordinal), kinds.indices.contains(ordinal),
+                      sourceMap.tokens[ordinal].range == SourceRange(location: extent.location, length: extent.length) else {
+                    throw PL0GrammarCSTTrialError.sourceLeafMismatch(ordinal)
+                }
+                let mapped = sourceMap.tokens[ordinal]
+                let kind = kinds[ordinal]
+                ordinal += 1
+                results.append(SyntaxNode(kind: kind.grammarName, range: mapped.range,
+                    origin: mapped.originalTokenIndex == nil ? .recovered : .source))
+            case .strict(.node(let rule, let children)):
+                pending.append(.reduce(name: rule.name, count: children.count, first: ordinal))
+                pending.append(contentsOf: children.reversed().map(Task.strict))
+            case .strict(.empty):
+                results.append(SyntaxNode(kind: "@empty", range: try span(ordinal, ordinal)))
+            case .annotated(.node(let rule, let children)):
+                pending.append(.reduce(name: rule.name, count: children.count, first: ordinal))
+                pending.append(contentsOf: children.reversed().map(Task.annotated))
+            case .annotated(.leaf(.source(let index))):
+                guard tokens.indices.contains(index), sourceMap.originalTokenIndex(at: ordinal) == index else {
+                    throw PL0GrammarCSTTrialError.sourceLeafMismatch(ordinal)
+                }
+                let token = tokens[index]
+                ordinal += 1
+                results.append(SyntaxNode(kind: token.kind.grammarName, range: token.range))
+            case .annotated(.leaf(.hole(let rule, let index))):
+                guard tokens.indices.contains(index), sourceMap.originalTokenIndex(at: ordinal) == index else {
+                    throw PL0GrammarCSTTrialError.sourceLeafMismatch(ordinal)
+                }
+                results.append(SyntaxNode(kind: rule.name,
+                    range: .init(location: tokens[index].range.location, length: 0), origin: .recovered))
+            case .annotated(.leaf(.inserted)), .annotated(.empty):
+                throw PL0GrammarCSTTrialError.unsupportedProjection(rule: "partial syntax", children: [])
+            case .reduce(let name, let count, let first):
+                // Reduction happens after its children, retaining their exact
+                // source order and the original first/end token extent checks.
+                let children = Array(results.suffix(count))
+                results.removeLast(count)
+                results.append(SyntaxNode(kind: name, range: try span(first, ordinal), children: children))
             }
-            let token = tokens[index]
-            ordinal += 1
-            return SyntaxNode(kind: token.kind.grammarName, range: token.range)
-        case .leaf(.hole(let rule, let index)):
-            guard tokens.indices.contains(index), sourceMap.originalTokenIndex(at: ordinal) == index else {
-                throw PL0GrammarCSTTrialError.sourceLeafMismatch(ordinal)
-            }
-            return SyntaxNode(kind: rule.name,
-                range: .init(location: tokens[index].range.location, length: 0), origin: .recovered)
-        case .leaf(.inserted), .empty:
-            throw PL0GrammarCSTTrialError.unsupportedProjection(rule: "partial syntax", children: [])
         }
+        guard results.count == 1 else { throw PL0GrammarCSTTrialError.sourceLeafMismatch(ordinal) }
+        return results[0]
     }
 
     private func span(_ first: Int, _ end: Int) throws -> SourceRange {

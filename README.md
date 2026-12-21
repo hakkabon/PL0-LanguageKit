@@ -149,6 +149,8 @@ its engine-specific dimensions.
 
 ### Grammar-driven recovery trial
 
+See [the iterative partial-recovery fix and repeated measurements](Docs/IterativePartialRecovery.md) for the follow-up to the large-input stack failure.
+
 See [the release responsiveness comparison](Docs/GrammarLLResponsiveness.md) for the measured LL/reference tradeoffs and reproduction command.
 
 See [the native incremental CST and semantic trial](Docs/GrammarIncrementalCSTTrial.md) for session reuse evidence and its limits.

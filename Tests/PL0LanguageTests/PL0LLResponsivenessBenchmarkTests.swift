@@ -12,6 +12,8 @@ struct PL0LLResponsivenessBenchmarkTests {
     private let policy = IncrementalMeasurementProtocol(id: "pl0-ll-responsiveness-v1",
         warmupIterations: 3, measurementIterations: 21)
 
+    private enum BenchmarkFailure: Error { case missingAnalysis }
+
     private struct Scenario {
         let id: String
         let needle: String
@@ -123,12 +125,20 @@ struct PL0LLResponsivenessBenchmarkTests {
                 // these intervals. No assertion or printing enters a sample.
                 if iteration % 2 == 0 { runReference(); try runNative() }
                 else { try runNative(); runReference() }
-                let actual = try #require(nat.analysis)
+                // Avoid recursive debug reflection of the wrapper's large LL
+                // tree. These checks remain outside the timed intervals.
+                guard let actual = nat.analysis else {
+                    Issue.record("Native analysis unavailable for \(scenario.id)")
+                    throw BenchmarkFailure.missingAnalysis
+                }
                 let freshReference = PL0Frontend().parse(prepared)
                 try check(ref, fresh: PL0Analysis(prepared: prepared, parse: freshReference,
                     semantics: PL0SemanticAnalyzer().analyze(prepared, parse: freshReference)))
                 let fresh = try PL0GrammarCSTTrial().parseRecovering(prepared)
-                let freshParse = try #require(fresh.parse ?? fresh.partialAnalysis?.parse)
+                guard let freshParse = fresh.parse ?? fresh.partialAnalysis?.parse else {
+                    Issue.record("Fresh analysis unavailable for \(scenario.id)")
+                    throw BenchmarkFailure.missingAnalysis
+                }
                 let freshModel = PL0SemanticAnalyzer().analyze(prepared, parse: freshParse)
                 try check(actual, fresh: PL0Analysis(prepared: prepared, parse: freshParse, semantics: freshModel))
                 if !scenario.recovery {
@@ -136,7 +146,11 @@ struct PL0LLResponsivenessBenchmarkTests {
                     #expect(actual.semantics.symbols == ref.semantics.symbols && actual.semantics.references == ref.semantics.references)
                 } else {
                     #expect(!actual.parse.diagnostics.isEmpty && !ref.parse.diagnostics.isEmpty)
-                    if scenario.id == "missing-operand" { #expect(!nat.evidence.complete && fresh.partialAnalysis != nil) }
+                    if scenario.id == "missing-operand" {
+                        let complete = nat.evidence.complete
+                        let hasFreshPartial = fresh.partialAnalysis != nil
+                        #expect(!complete && hasFreshPartial)
+                    }
                 }
                 if iteration >= policy.warmupIterations {
                     let cold = scenario.id == "cold"
