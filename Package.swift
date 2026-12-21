@@ -33,6 +33,7 @@ let package = Package(
             .product(name: "IncrementalParsing", package: "Incremental-Parsing"),
             .product(name: "LanguageTooling", package: "Language-Tooling")]),
         .target(name: "PL0Experiments", dependencies: ["PL0Language",
+            .product(name: "IncrementalParsing", package: "Incremental-Parsing"),
             .product(name: "LanguageExperimentProtocol", package: "Language-Tooling"),
             .product(name: "CYK-Parser", package: "CYK-Parser"),
             .product(name: "RNGLR-Parser", package: "RNGLR-Parser"),

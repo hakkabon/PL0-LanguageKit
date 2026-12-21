@@ -1,3 +1,8 @@
+import Foundation
+import IncrementalParsing
+import PL0Conformance
+import PL0Language
+
 /// Reviewed expectations for the LL candidate's exceptional deletion cases.
 /// These are source-based acceptance decisions, not snapshots generated from
 /// the candidate or a requirement to imitate the reference's repair policy.
@@ -89,5 +94,17 @@ enum RecoveryAcceptanceCorpus {
 
     static var exceptionalSources: Set<String> {
         Set((partial + differing).map(\.source) + abstentions.map(\.source))
+    }
+
+    // Shared source-owned deletion provenance for native and provider trials.
+    static func deletionProducing(_ source: String) -> (seed: String, range: IncrementalParsing.SourceRange)? {
+        for seed in PL0ConformanceCorpus.mutationSeeds {
+            for token in PL0Frontend().prepare(IncrementalParsing.SourceSnapshot(text: seed)).lexed.tokens where token.kind != .endOfFile {
+                if (seed as NSString).replacingCharacters(in: NSRange(location: token.range.location, length: token.range.length), with: "") == source {
+                    return (seed, token.range)
+                }
+            }
+        }
+        return nil
     }
 }

@@ -505,7 +505,7 @@ private struct TrialCSTProjection {
 
 /// Parser metrics stop before semantic analysis; the overall trial also includes
 /// partial semantic construction when requested. Keep the conversion in one place.
-private func trialNanoseconds(since start: ContinuousClock.Instant) -> UInt64 {
+func trialNanoseconds(since start: ContinuousClock.Instant) -> UInt64 {
     let duration = start.duration(to: .now).components
     return UInt64(max(0, duration.seconds)) * 1_000_000_000
         + UInt64(max(0, duration.attoseconds) / 1_000_000_000)

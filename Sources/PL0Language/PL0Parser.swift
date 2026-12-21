@@ -72,7 +72,7 @@ public struct PL0PreparedFrontend: Sendable {
             languageKit: languageKit, lexingNanoseconds: lexingNanoseconds,
             lexMetrics: lexMetrics, legacyEditHint: snapshot.edit)
     }
-    init(sourceSnapshot: IncrementalParsing.SourceSnapshot, change: IncrementalParsing.SourceChange?,
+    package init(sourceSnapshot: IncrementalParsing.SourceSnapshot, change: IncrementalParsing.SourceChange?,
          lexed: LexResult, languageKit: PL0LanguageKit,
          lexingNanoseconds: UInt64, lexMetrics: IncrementalLexMetrics,
          legacyEditHint: SourceEdit? = nil) {

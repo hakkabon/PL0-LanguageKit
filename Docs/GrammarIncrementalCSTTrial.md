@@ -102,3 +102,7 @@ This establishes the stated correctness and reuse trial, not production adoption
 or full malformed-language coverage. The [release responsiveness campaign](GrammarLLResponsiveness.md) now compares
 these kernels, with explicit timing and recovery-policy limits. Actual editor-loop
 responsiveness and a production integration decision remain separate gates.
+
+The [provider-facing adoption trial](GrammarProviderAdoptionTrial.md) now exercises
+this candidate through the existing language-service provider, including explicit
+diagnostics-only outcomes. Production defaults remain unchanged.

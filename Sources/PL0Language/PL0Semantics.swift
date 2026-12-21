@@ -283,7 +283,7 @@ private final class Analyzer {
         guard !tokens.isEmpty else { return (emptyModel(), nextCache) }
         visit(root)
         for token in tokens {
-            if let classification = classification(token.kind) {
+            if let classification = token.kind.lexicalSemanticClassification {
                 semanticTokens.append(PL0SemanticToken(
                     range: token.range, classification: classification,
                     isDeclaration: false))
@@ -524,8 +524,13 @@ private final class Analyzer {
             severity: .error, message: message, range: range))
     }
 
-    private func classification(_ kind: PL0TokenKind) -> PL0SemanticClassification? {
-        switch kind {
+}
+
+// Shared lexical fallback for diagnostics-only provider results. Symbol roles
+// still require parser-owned syntax and the semantic index.
+extension PL0TokenKind {
+    var lexicalSemanticClassification: PL0SemanticClassification? {
+        switch self {
         case .const, .varKeyword, .procedure, .call, .begin, .end,
              .ifKeyword, .then, .whileKeyword, .doKeyword, .odd:
             .keyword

@@ -41,19 +41,29 @@ public struct PL0Provider: LanguageToolingProvider {
 }
 
 public actor PL0ProviderSession: LanguageToolingSession {
-    private let session: PL0LanguageSession
+    private let session: any PL0ProviderBackend
     private let artifactIdentity: IncrementalArtifactIdentity
     private let languageKit: PL0LanguageKit
     private let keywordSpellings: [String]
     private let documentURI: String
+    private var generation = 0
     private var currentText: String?
     private var currentAnalysis: PL0Analysis?
+    private var currentPrepared: PL0PreparedFrontend?
+    package private(set) var analysisState: PL0ProviderAnalysisState?
 
     public init(engine: ParserEngine = .referenceLL,
                 languageKit: PL0LanguageKit = .bundled,
                 documentURI: String = "language-document://pl0") {
+        self.init(backend: PL0LanguageSession(engine: engine, languageKit: languageKit),
+                  languageKit: languageKit, documentURI: documentURI)
+    }
+
+    package init(backend: any PL0ProviderBackend,
+                 languageKit: PL0LanguageKit = .bundled,
+                 documentURI: String = "language-document://pl0") {
         self.languageKit = languageKit
-        session = PL0LanguageSession(engine: engine, languageKit: languageKit)
+        session = backend
         artifactIdentity = languageKit.artifact.incrementalIdentity
         keywordSpellings = languageKit.keywordSpellings
         self.documentURI = documentURI
@@ -66,12 +76,26 @@ public actor PL0ProviderSession: LanguageToolingSession {
         if let change, change.after != snapshot {
             throw LanguageProviderError.inconsistentChange
         }
-        let analysis = await session.analyze(snapshot, change: change)
+        // Clear first: a failed analysis must not leave commands bound to an
+        // older document. Actors can reenter at await, so protect installations
+        // with a generation ticket rather than letting a slow old result win.
+        generation += 1
+        let ticket = generation
+        currentText = nil
+        currentAnalysis = nil
+        currentPrepared = nil
+        analysisState = nil
+        let outcome = try await session.providerAnalyze(snapshot, change: change)
+        guard ticket == generation else { throw CancellationError() }
+        let prepared = outcome.prepared
+        let analysis = outcome.analysis
         currentText = snapshot.text
+        currentPrepared = prepared
         currentAnalysis = analysis
-        let parse = analysis.parse
-        let tokens = providerTokens(analysis)
-        var diagnostics = parse.diagnostics.map { diagnostic in
+        analysisState = outcome.state
+        let parse = analysis?.parse
+        let tokens = providerTokens(prepared, semantics: analysis?.semantics.semanticTokens ?? [])
+        var diagnostics = outcome.diagnostics.map { diagnostic in
             LanguageProviderDiagnostic(
                 id: diagnostic.id,
                 severity: Self.severity(diagnostic.severity),
@@ -79,19 +103,31 @@ public actor PL0ProviderSession: LanguageToolingSession {
                 range: diagnostic.range.incrementalRange,
                 expected: diagnostic.expected.map(\.rawValue))
         }
-        diagnostics.append(contentsOf: analysis.semantics.diagnostics.map {
+        diagnostics.append(contentsOf: (analysis?.semantics.diagnostics ?? []).map {
             LanguageProviderDiagnostic(
                 severity: .error,
                 message: $0.message,
                 range: $0.range.incrementalRange)
         })
+        var operations: [LanguageProviderOperationEvidence] = [
+            .init(operation: "lexing", evidence: prepared.lexMetrics.incrementalEvidence)
+        ]
+        // No semantic pass ran for diagnostics-only outcomes. Lexical failure
+        // bypasses recognition too; do not label work that never happened "full".
+        if let evidence = parse.map(Self.parserEvidence) ?? outcome.parsingEvidence {
+            operations.append(.init(operation: "parsing", evidence: evidence))
+        }
+        if let analysis {
+            operations.append(.init(operation: "semantics",
+                evidence: analysis.semantics.reuseMetrics.incrementalEvidence))
+        }
         return LanguageProviderAnalysis(
             languageID: "pl0",
             revision: snapshot.revision,
             artifact: artifactIdentity,
             tokens: tokens,
             diagnostics: diagnostics,
-            recoveryEdits: parse.recovery.events.map { event in
+            recoveryEdits: (parse?.recovery.events ?? []).map { event in
                 let action: LanguageProviderRecoveryAction
                 switch event.action {
                 case .insert(let kind, let offset):
@@ -107,17 +143,7 @@ public actor PL0ProviderSession: LanguageToolingSession {
                     cost: event.cost,
                     diagnosticID: event.diagnosticIDs.first)
             },
-            operations: [
-                .init(
-                    operation: "lexing",
-                    evidence: parse.metrics.incrementalLexing.incrementalEvidence),
-                .init(
-                    operation: "parsing",
-                    evidence: Self.parserEvidence(parse)),
-                .init(
-                    operation: "semantics",
-                    evidence: analysis.semantics.reuseMetrics.incrementalEvidence),
-            ])
+            operations: operations)
     }
 
     public func completions(
@@ -201,7 +227,7 @@ public actor PL0ProviderSession: LanguageToolingSession {
     }
 
     public func semanticTokens() async throws -> ToolingSemanticTokensResult {
-        guard let text = currentText, let analysis = currentAnalysis else {
+        guard let text = currentText, let prepared = currentPrepared else {
             throw LanguageToolingError.documentNotAnalyzed
         }
         // Provider classification names are a public compatibility surface.
@@ -209,30 +235,36 @@ public actor PL0ProviderSession: LanguageToolingSession {
         // classification and declaration modifiers come from the common projection.
         let aliases = ["symbol.constant": "constant", "symbol.variable": "variable",
                        "symbol.procedure": "function"]
-        let tokens = providerTokens(analysis).map { token in
+        let tokens = providerTokens(prepared, semantics: currentAnalysis?.semantics.semanticTokens ?? []).map { token in
             LanguageProviderToken(range: token.range,
                 classification: aliases[token.classification] ?? token.classification,
                 modifiers: token.modifiers)
         }
         return SemanticTokenEncoder.encode(
             tokens, source: text,
-            resultID: "pl0:\(analysis.semantics.version):"
-                + analysis.semantics.grammarFingerprint)
+            resultID: "pl0:\(prepared.sourceSnapshot.revision.rawValue):"
+                + prepared.grammarFingerprint)
     }
 
     /// Project authored lexical elements once by the same rules for both consumer
     /// APIs. Semantic facts supply existing classifications and declaration flags;
     /// lossless trivia adds comments, including unfinished block comments. Neither
     /// whitespace nor synthetic recovery terminals become highlighting tokens.
-    private func providerTokens(_ analysis: PL0Analysis) -> [LanguageProviderToken] {
-        let semantics = Dictionary(analysis.semantics.semanticTokens.map { ($0.range, $0) },
+    private func providerTokens(_ prepared: PL0PreparedFrontend,
+                                semantics tokens: [PL0SemanticToken]) -> [LanguageProviderToken] {
+        let semantics = Dictionary(tokens.map { ($0.range, $0) },
                                    uniquingKeysWith: { first, _ in first })
-        return analysis.prepared.lexed.losslessTokens.compactMap { element in
+        return prepared.lexed.losslessTokens.compactMap { element in
             if let token = semantics[element.range] {
                 return LanguageProviderToken(
                     range: element.range,
                     classification: Self.classification(token.classification),
                     modifiers: token.isDeclaration ? ["declaration"] : [])
+            }
+            if case .token(let kind) = element.kind,
+               let classification = kind.lexicalSemanticClassification {
+                return LanguageProviderToken(range: element.range,
+                    classification: Self.classification(classification))
             }
             guard case .trivia(let kind) = element.kind, kind != .whitespace else { return nil }
             return LanguageProviderToken(range: element.range, classification: "comment")
@@ -241,7 +273,17 @@ public actor PL0ProviderSession: LanguageToolingSession {
 
     public func format(_ snapshot: IncrementalParsing.SourceSnapshot) async throws
         -> String {
-        try await session.format(snapshot)
+        try await session.providerFormat(snapshot)
+    }
+
+    /// Document-close/reset hook for the package-only adoption harness.
+    package func reset() async {
+        generation += 1
+        currentText = nil
+        currentPrepared = nil
+        currentAnalysis = nil
+        analysisState = nil
+        await session.reset()
     }
 
     private static func parserEvidence(_ parse: ParseResult)

@@ -34,7 +34,12 @@ public struct PL0Formatter: Sendable {
     }
 
     public func format(_ prepared: PL0PreparedFrontend) throws -> String {
-        let parsed = frontend.parse(prepared)
+        try format(validated: frontend.parse(prepared))
+    }
+
+    /// Reuse the same writer after candidate-owned recognition. No second
+    /// parser is invoked, and a recovered/partial tree never authorizes formatting.
+    package func format(validated parsed: PL0ParseResult) throws -> String {
         guard parsed.diagnostics.isEmpty else {
             throw PL0FormatterError.invalidSource(parsed.diagnostics)
         }

@@ -36,7 +36,7 @@ struct GrammarCSTSessionTests {
     @Test(arguments: RecoveryAcceptanceCorpus.exceptionalSources.sorted())
     func everyAcceptanceCaseMatchesFreshAcrossBreakAndRepair(_ text: String) throws {
         // Find the original corpus edit, not a guessed repair or parser result.
-        let deletion = try #require(deletionProducing(text))
+        let deletion = try #require(RecoveryAcceptanceCorpus.deletionProducing(text))
         var session = PL0GrammarCSTSession()
         var tokenizer = PL0IncrementalTokenizer()
         let initial = IncrementalParsing.SourceSnapshot(text: deletion.seed)
@@ -144,14 +144,4 @@ struct GrammarCSTSessionTests {
             replacements: [.init(range: .init(location: range.location, length: range.length), replacement: replacement)]).applying(to: before)
     }
 
-    private func deletionProducing(_ source: String) -> (seed: String, range: IncrementalParsing.SourceRange)? {
-        for seed in PL0ConformanceCorpus.mutationSeeds {
-            for token in PL0Frontend().prepare(IncrementalParsing.SourceSnapshot(text: seed)).lexed.tokens where token.kind != .endOfFile {
-                if (seed as NSString).replacingCharacters(in: NSRange(location: token.range.location, length: token.range.length), with: "") == source {
-                    return (seed, token.range)
-                }
-            }
-        }
-        return nil
-    }
 }
