@@ -149,4 +149,6 @@ its engine-specific dimensions.
 
 ### Grammar-driven recovery trial
 
+See [the explicit recovery acceptance corpus](Docs/RecoveryAcceptanceCorpus.md) for the named exceptional-case contracts.
+
 See [the recovery-parity report](Docs/GrammarRecoveryTrial.md) for native LL repair/source-mapping evidence, recovered CST and semantic parity, partial assignment analysis, and the remaining production-adoption blockers.

@@ -512,13 +512,21 @@ Timing printed by the campaign includes recovery, strict replay, source mapping
 and canonical CST projection. Debug timings are smoke evidence, not a warm-edit
 benchmark or a production performance claim.
 
-## Next focused gate
+## Explicit acceptance gate and next work
 
-Review the 8 different-policy and 30 incomplete deletion cases for quality,
-then establish native incremental CST/binding parity and release-mode
-responsiveness. Keep partial analysis and whole-input acceptance as separate measurements.
-Keep the reference oracle independent until the adoption gates pass. Do not add PL/0 token-scanning rescue logic or normalize away divergent
-repairs to obtain a passing comparison.
+[The recovery acceptance corpus](RecoveryAcceptanceCorpus.md) now names every
+exceptional deletion case and asserts its reviewed outcome: 19 partial service
+contracts, 8 independently judged complete repair alternatives, and 11 explicit
+limitations. The campaign checks the exact exceptional source set and reviewed
+39/30/8 totals, including 19 partial analyses. Changes require a named acceptance
+decision; a decline in coverage cannot silently pass a nonzero-count check.
+
+The corpus protects original-token retention, allowed holes and repairs,
+declarations, references, navigation, diagnostics and compilation gates. It does
+not freeze destructive abstention edits as desirable behavior or normalize away
+reference differences. Production editing and recovery policy are unchanged.
+Next establish native incremental CST/binding parity and release-mode
+responsiveness, keeping partial services and whole-input acceptance separate.
 
 For development this trial requires the local LL-Parsing checkout containing
 `LLRecoveryReplay`, EOF completion, finite continuation/prefix recovery and annotated recovery syntax

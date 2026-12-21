@@ -147,6 +147,7 @@ struct RecoveredCSTParityTests {
         var partial = 0
         var partiallyAnalyzable = 0
         var different = 0
+        var exceptionalSources: Set<String> = []
         for source in PL0ConformanceCorpus.mutationSeeds {
             let original = PL0Frontend().prepare(IncrementalParsing.SourceSnapshot(text: source))
             for token in original.lexed.tokens where token.kind != .endOfFile {
@@ -157,6 +158,7 @@ struct RecoveredCSTParityTests {
                 let reference = frontend.parse(prepared)
                 let evidence = try PL0GrammarCSTTrial().parseRecovering(prepared)
                 guard let candidate = evidence.parse else {
+                    exceptionalSources.insert(text)
                     #expect(evidence.validatedTree == nil)
                     if let analysis = evidence.partialAnalysis {
                         #expect(!evidence.complete && !analysis.parse.diagnostics.isEmpty)
@@ -171,6 +173,7 @@ struct RecoveredCSTParityTests {
                     continue
                 }
                 guard candidate.recoveryActions == reference.recoveryActions else {
+                    exceptionalSources.insert(text)
                     different += 1
                     print("Different recovery policy: \(text.debugDescription), native \(candidate.recoveryActions.map(\.summary)), reference \(reference.recoveryActions.map(\.summary))")
                     continue
@@ -181,7 +184,11 @@ struct RecoveredCSTParityTests {
                 _ = try compareSemantics(prepared, reference: reference, candidate: candidate)
             }
         }
-        #expect(compared > 0 && partial > 0 && different > 0 && partiallyAnalyzable > 0)
+        // Changes to the exceptional set require an explicit named acceptance
+        // decision, not just a new aggregate count. The named tests check each
+        // case's source, service and abstention contract independently.
+        #expect(exceptionalSources == RecoveryAcceptanceCorpus.exceptionalSources)
+        #expect(compared == 39 && partial == 30 && different == 8 && partiallyAnalyzable == 19)
         print("Recovered parity deletion campaign: \(compared) matching repairs, \(partial) incomplete (\(partiallyAnalyzable) with partial analysis), \(different) different repair policies")
     }
 
