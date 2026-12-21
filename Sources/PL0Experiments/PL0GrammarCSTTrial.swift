@@ -26,7 +26,8 @@ public enum PL0GrammarCSTTrialError: Error, Equatable, CustomStringConvertible {
 /// Experiment separate from the production editing parser. `parse` requires
 /// valid input; `parseRecovering` projects only a strictly validated repair.
 /// Both assign the same semantic CST roles to a grammar-owned derivation, with
-/// no reference-parser fallback and no native state-reuse claim.
+/// no reference-parser fallback. Stateless calls claim no native reuse; the
+/// session overload reports actual accepted-rule work avoided.
 /// Instances retain grammar configuration and should be used synchronously.
 public struct PL0GrammarCSTTrial {
     public let languageKit: PL0LanguageKit
@@ -72,10 +73,14 @@ public struct PL0GrammarCSTTrial {
     private func makeResult(_ prepared: PL0PreparedFrontend, tree: ConcreteSyntaxTree,
         diagnostics: [PL0Language.ParseDiagnostic] = [],
         recovery: RecoveryModel = .init(actions: [], expectations: [], diagnostics: []),
-        nanoseconds: UInt64, recovering: Bool = false) -> PL0ParseResult {
+        nanoseconds: UInt64, recovering: Bool = false,
+        nativeReuse: LLParserReuseMetrics? = nil) -> PL0ParseResult {
+        var capabilities: LanguageParserCapabilities = [.deterministicTree]
+        if recovering { capabilities.formUnion([.errorRecovery, .expectedTokens]) }
+        if nativeReuse != nil { capabilities.insert(.incremental) }
         return PL0ParseResult(version: prepared.sourceSnapshot.revision.rawValue,
             parser: .init(id: "grammar-ll-cst-trial", displayName: "Grammar LL CST trial",
-                          capabilities: recovering ? [.deterministicTree, .errorRecovery, .expectedTokens] : [.deterministicTree]),
+                          capabilities: capabilities),
             grammarArtifact: languageKit.artifact.grammarIdentity,
             tokens: prepared.lexed.tokens, losslessTokens: prepared.lexed.losslessTokens,
             syntaxTree: tree, diagnostics: diagnostics,
@@ -83,8 +88,9 @@ public struct PL0GrammarCSTTrial {
             metrics: .init(sourceLength: prepared.sourceSnapshot.utf16Count, tokenCount: prepared.lexed.tokens.filter { $0.kind != .endOfFile }.count,
                 lexingNanoseconds: prepared.lexingNanoseconds, parsingNanoseconds: nanoseconds,
                 recoveryCount: recovery.actions.count, incrementalLexing: prepared.lexMetrics,
-                incrementalParsing: .init(reusedNodeCount: 0, reusedTokenCount: 0,
-                                          parsedNodeCount: tree.root.nodeCount, incremental: false)))
+                incrementalParsing: .init(reusedNodeCount: 0, reusedTokenCount: nativeReuse?.reusedTokens ?? 0,
+                                          parsedNodeCount: tree.root.nodeCount,
+                                          incremental: (nativeReuse?.reusedRules ?? 0) > 0)))
     }
 }
 
@@ -103,6 +109,9 @@ public struct PL0GrammarRecoveryTrialResult {
     /// deliberately separate from `parse` and never certifies whole-input syntax.
     public let partialAnalysis: PL0Analysis?
     public let elapsedNanoseconds: UInt64
+    /// Native grammar-rule work avoided; canonical CST nodes are still projected.
+    /// Nil for stateless runs. Recovered results never seed the next native memo.
+    public let nativeReuse: LLParserReuseMetrics?
     public var complete: Bool { validatedTree != nil }
     public var repairCost: Int {
         recovery.recoveryEdits.reduce(0) { cost, edit in
@@ -123,13 +132,32 @@ public extension PL0GrammarCSTTrial {
         let start = ContinuousClock.now
         let stream = try PL0EcosystemTokenStream(prepared.input)
         let captured = parser.parseWithRecoverySyntax(stream: stream)
+        return try projectRecovery(prepared, stream: stream, captured: captured, start: start)
+    }
+
+    /// Same recovery and CST projection with native accepted-rule memoization.
+    func parseRecovering(_ prepared: PL0PreparedFrontend,
+        session: inout LLParseSession) throws -> PL0GrammarRecoveryTrialResult {
+        try languageKit.artifact.requireFingerprint(prepared.grammarFingerprint)
+        guard prepared.lexed.diagnostics.isEmpty else { session.reset(); throw PL0GrammarCSTTrialError.lexicalFailure }
+        let start = ContinuousClock.now
+        let stream = try PL0EcosystemTokenStream(prepared.input)
+        let captured = session.parseWithRecoverySyntax(parser: parser, stream: stream)
+        return try projectRecovery(prepared, stream: stream, captured: captured, start: start, nativeReuse: session.metrics)
+    }
+
+    private func projectRecovery(_ prepared: PL0PreparedFrontend, stream: PL0EcosystemTokenStream,
+        captured: LLRecoverySyntaxResult, start: ContinuousClock.Instant,
+        nativeReuse: LLParserReuseMetrics? = nil) throws -> PL0GrammarRecoveryTrialResult {
         let recovery = captured.result
         let replay = try LLRecoveryReplay(stream: stream, edits: recovery.recoveryEdits)
         let sourceMap = try ParseRecoverySourceMap(originalTokenRanges: stream.tokens.map(\.range),
             endOfInputOffset: stream.source.utf16.count, edits: replay.edits)
         // Panic recovery can abandon nonterminals. Its nominal 'recovered'
         // status alone must never certify that the proposed edits fix the input.
-        let tree = try? parser.parse(stream: replay)
+        // An accepted native run already proves the unmodified stream. Reparse
+        // only repair replay; a second full parse would erase the work avoided.
+        let tree = recovery.status == .accepted ? recovery.tree : try? parser.parse(stream: replay)
         let actions = try TrialRecoveryProjection.actions(recovery.recoveryEdits, tokens: stream.tokens,
                                                          endOfInput: stream.source.utf16.count)
         let diagnostics = recovery.diagnostics.map { TrialRecoveryProjection.diagnostic($0, source: stream.source) }
@@ -172,15 +200,15 @@ public extension PL0GrammarCSTTrial {
         let nanoseconds = trialNanoseconds(since: start)
         let partialAnalysis = partialCST.map { tree -> PL0Analysis in
             let parsed = makeResult(prepared, tree: tree, diagnostics: diagnostics,
-                                    recovery: model, nanoseconds: nanoseconds, recovering: true)
+                                    recovery: model, nanoseconds: nanoseconds, recovering: true, nativeReuse: nativeReuse)
             return PL0Analysis(prepared: prepared, parse: parsed,
                 semantics: PL0SemanticAnalyzer().analyze(prepared, parse: parsed))
         }
         return PL0GrammarRecoveryTrialResult(recovery: recovery, validatedTree: tree,
             sourceMap: sourceMap,
             parse: cst.map { makeResult(prepared, tree: $0, diagnostics: diagnostics,
-                                       recovery: model, nanoseconds: nanoseconds, recovering: true) },
-            partialAnalysis: partialAnalysis, elapsedNanoseconds: trialNanoseconds(since: start))
+                                       recovery: model, nanoseconds: nanoseconds, recovering: true, nativeReuse: nativeReuse) },
+            partialAnalysis: partialAnalysis, elapsedNanoseconds: trialNanoseconds(since: start), nativeReuse: nativeReuse)
     }
 }
 

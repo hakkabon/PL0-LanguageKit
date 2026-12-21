@@ -108,7 +108,7 @@ swift test --filter '(RecoveryAcceptanceTests|RecoveredCSTParityTests)'
 swift test
 ```
 
-Validation: all **203 PL/0 tests pass**, including the focused acceptance suite
+Validation: all **207 PL/0 tests pass**, including the focused acceptance suite
 and the full mutation campaigns.
 
 Tests also verify unique names and sources, declaration kinds and source ranges,
@@ -116,5 +116,7 @@ constant values, scope counts, all authored reference ranges, Go to Definition,
 visibility, semantic-token provenance, error ranges, and compiler rejection.
 They do not freeze native parser diagnostic wording or timings. The existing
 Unicode, shadowing, multi-hole and warm/fresh suites remain complementary checks.
-The candidate still claims no native incremental reuse; incremental CST/semantic
-parity and release-mode responsiveness remain separate adoption gates.
+The separate [native incremental CST/semantic trial](GrammarIncrementalCSTTrial.md)
+now exercises these same exceptional cases across break-and-repair transitions.
+This corpus itself remains stateless and source-based. Release-mode responsiveness
+and production adoption remain separate gates.

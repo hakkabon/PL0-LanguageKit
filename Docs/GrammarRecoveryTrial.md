@@ -525,8 +525,10 @@ The corpus protects original-token retention, allowed holes and repairs,
 declarations, references, navigation, diagnostics and compilation gates. It does
 not freeze destructive abstention edits as desirable behavior or normalize away
 reference differences. Production editing and recovery policy are unchanged.
-Next establish native incremental CST/binding parity and release-mode
-responsiveness, keeping partial services and whole-input acceptance separate.
+The [native incremental CST/semantic trial](GrammarIncrementalCSTTrial.md) now
+checks these cases across valid, broken and restored revisions. Native reuse and
+semantic parity have an explicit session path; release-mode responsiveness and
+production adoption remain independent gates.
 
 For development this trial requires the local LL-Parsing checkout containing
 `LLRecoveryReplay`, EOF completion, finite continuation/prefix recovery and annotated recovery syntax
