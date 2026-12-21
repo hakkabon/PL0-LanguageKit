@@ -1,3 +1,5 @@
+> Production follow-up: see [Grammar-driven LL production](GrammarLLProduction.md). The internal-only status below describes the earlier trial; its acceptance expectations remain in force.
+
 # Grammar-driven PL/0 CST parity trial
 
 `PL0GrammarCSTTrial` is an optional `PL0Experiments` API. It proves the first

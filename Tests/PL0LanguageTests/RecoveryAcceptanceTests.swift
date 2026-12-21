@@ -19,7 +19,7 @@ struct RecoveryAcceptanceTests {
 
     @Test(arguments: RecoveryAcceptanceCorpus.partial + RecoveryAcceptanceCorpus.differing)
     func reviewedSyntaxAndServices(_ example: RecoveryAcceptanceCorpus.Analyzable) throws {
-        let prepared = PL0Frontend().prepare(IncrementalParsing.SourceSnapshot(text: example.source, revision: .init(120)))
+        let prepared = PL0ReferenceFrontend().prepare(IncrementalParsing.SourceSnapshot(text: example.source, revision: .init(120)))
         let evidence = try PL0GrammarCSTTrial().parseRecovering(prepared)
         let original = prepared.lexed.tokens.filter { $0.kind != .endOfFile }
         let analysis: PL0Analysis
@@ -62,7 +62,7 @@ struct RecoveryAcceptanceTests {
             #expect(!descendants(parsed.root).contains { $0.kind.hasPrefix("Missing") })
             // The source-based expectation above is authoritative. Reference
             // inequality merely confirms this remains a policy comparison.
-            #expect(parsed.recoveryActions != PL0Frontend().parse(prepared).recoveryActions)
+            #expect(parsed.recoveryActions != PL0ReferenceFrontend().parse(prepared).recoveryActions)
         }
         let parsed = analysis.parse
         #expect(!evidence.recovery.diagnostics.isEmpty && !parsed.diagnostics.isEmpty)
@@ -82,7 +82,7 @@ struct RecoveryAcceptanceTests {
     @Test(arguments: RecoveryAcceptanceCorpus.abstentions)
     func knownLimitationsDoNotCertifyAnalysis(_ example: RecoveryAcceptanceCorpus.Abstention) throws {
         #expect(!example.limitation.isEmpty)
-        let prepared = PL0Frontend().prepare(IncrementalParsing.SourceSnapshot(text: example.source))
+        let prepared = PL0ReferenceFrontend().prepare(IncrementalParsing.SourceSnapshot(text: example.source))
         let trial = PL0GrammarCSTTrial()
         let evidence = try trial.parseRecovering(prepared)
         #expect(!evidence.complete && evidence.validatedTree == nil)

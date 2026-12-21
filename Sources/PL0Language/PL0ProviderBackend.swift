@@ -56,7 +56,16 @@ package enum PL0ProviderOutcome: Sendable {
 extension PL0LanguageSession: PL0ProviderBackend {
     package func providerAnalyze(_ snapshot: IncrementalParsing.SourceSnapshot,
                                 change: IncrementalParsing.SourceChange?) -> PL0ProviderOutcome {
-        .complete(analyze(snapshot, change: change))
+        let value = analyze(snapshot, change: change)
+        switch value.parse.syntaxAvailability {
+        case .complete: return .complete(value)
+        case .partial: return .partial(value)
+        case .diagnosticsOnly:
+            return .diagnosticsOnly(value.prepared, value.parse.diagnostics,
+                parsingEvidence: value.prepared.lexed.diagnostics.isEmpty
+                    ? value.parse.metrics.incrementalParsing.incrementalEvidence(
+                        totalTokenCount: max(0, value.parse.tokens.count - 1)) : nil)
+        }
     }
     package func providerFormat(_ snapshot: IncrementalParsing.SourceSnapshot) throws -> String {
         try format(snapshot)

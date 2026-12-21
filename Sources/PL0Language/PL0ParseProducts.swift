@@ -145,6 +145,12 @@ public typealias ParseMetrics = PL0ParseMetrics
 /// PL/0's aggregate result contains language-specific token and grammar
 /// artifacts while its syntax, diagnostics, recovery and reuse values are
 /// specializations of shared parser products.
+/// Availability is independent of diagnostics: a repaired complete derivation
+/// can still contain errors, and a total legacy result need not contain syntax.
+public enum PL0SyntaxAvailability: String, Sendable, Equatable {
+    case complete, partial, diagnosticsOnly
+}
+
 public struct PL0ParseResult: Sendable, Equatable {
     public let revision: SourceRevision
     public var version: UInt64 { revision.rawValue }
@@ -156,6 +162,7 @@ public struct PL0ParseResult: Sendable, Equatable {
     public let diagnostics: [ParseDiagnostic]
     public let recovery: RecoveryModel
     public let metrics: ParseMetrics
+    public let syntaxAvailability: PL0SyntaxAvailability
     public let algorithmArtifact: ParserAlgorithmArtifact?
 
     public var root: SyntaxNode { syntaxTree.root }
@@ -169,7 +176,8 @@ public struct PL0ParseResult: Sendable, Equatable {
         tokens: [PL0Token], losslessTokens: [PL0LosslessToken] = [],
         syntaxTree: ConcreteSyntaxTree, diagnostics: [ParseDiagnostic],
         recovery: RecoveryModel, metrics: ParseMetrics,
-        algorithmArtifact: ParserAlgorithmArtifact? = nil
+        algorithmArtifact: ParserAlgorithmArtifact? = nil,
+        syntaxAvailability: PL0SyntaxAvailability = .complete
     ) {
         self.revision = SourceRevision(version)
         self.parser = parser
@@ -180,6 +188,7 @@ public struct PL0ParseResult: Sendable, Equatable {
         self.diagnostics = diagnostics
         self.recovery = recovery
         self.metrics = metrics
+        self.syntaxAvailability = syntaxAvailability
         self.algorithmArtifact = algorithmArtifact
     }
 }

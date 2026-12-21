@@ -1,3 +1,5 @@
+> Canonical PL/0 editing now uses the [grammar-driven LL production path](Docs/GrammarLLProduction.md). The reference recognizer is experiment-only.
+
 # PL0-LanguageKit
 
 A standalone PL/0 language package and conformance fixture for parser,

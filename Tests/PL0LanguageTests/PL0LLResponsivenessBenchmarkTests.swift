@@ -77,7 +77,7 @@ struct PL0LLResponsivenessBenchmarkTests {
                 var native = PL0GrammarCSTSession()
                 let nativeSetup = elapsed(setupStart)
                 let referenceStart = ContinuousClock.now
-                var reference = PL0ParserState(engine: .referenceLL, languageKit: .bundled)
+                var reference = PL0ReferenceParserState(languageKit: .bundled)
                 var semantics = PL0IncrementalSemanticAnalyzer()
                 let referenceSetup = elapsed(referenceStart)
                 var snapshot = IncrementalParsing.SourceSnapshot(text: base)
@@ -110,7 +110,7 @@ struct PL0LLResponsivenessBenchmarkTests {
                 var nativeTime: UInt64 = 0
                 func runReference() {
                     let start = ContinuousClock.now
-                    let parsed = PL0Frontend().parse(prepared, state: &reference)
+                    let parsed = PL0ReferenceFrontend().parse(prepared, state: &reference)
                     refCore = elapsed(start)
                     ref = PL0Analysis(prepared: prepared, parse: parsed,
                         semantics: semantics.analyze(prepared, parse: parsed))
@@ -131,7 +131,7 @@ struct PL0LLResponsivenessBenchmarkTests {
                     Issue.record("Native analysis unavailable for \(scenario.id)")
                     throw BenchmarkFailure.missingAnalysis
                 }
-                let freshReference = PL0Frontend().parse(prepared)
+                let freshReference = PL0ReferenceFrontend().parse(prepared)
                 try check(ref, fresh: PL0Analysis(prepared: prepared, parse: freshReference,
                     semantics: PL0SemanticAnalyzer().analyze(prepared, parse: freshReference)))
                 let fresh = try PL0GrammarCSTTrial().parseRecovering(prepared)
@@ -178,9 +178,9 @@ struct PL0LLResponsivenessBenchmarkTests {
         #endif
     }
 
-    private func referenceAnalysis(_ prepared: PL0PreparedFrontend, state: inout PL0ParserState,
+    private func referenceAnalysis(_ prepared: PL0PreparedFrontend, state: inout PL0ReferenceParserState,
         semantics: inout PL0IncrementalSemanticAnalyzer) -> PL0Analysis {
-        let parsed = PL0Frontend().parse(prepared, state: &state)
+        let parsed = PL0ReferenceFrontend().parse(prepared, state: &state)
         return .init(prepared: prepared, parse: parsed, semantics: semantics.analyze(prepared, parse: parsed))
     }
     private func check(_ actual: PL0Analysis, fresh: PL0Analysis) throws {

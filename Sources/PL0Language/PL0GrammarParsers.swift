@@ -31,7 +31,7 @@ public struct LRTraceEvent: Sendable, Equatable, Identifiable {
 }
 public struct LRParseArtifact: Sendable, Equatable {
     /// Execution status distinguishes syntax rejection, conflicts and budget
-    /// exhaustion. Editing diagnostics still come from the reference CST path.
+    /// exhaustion. Editing diagnostics still come from the grammar-driven CST path.
     public let outcome: LRRuntimeOutcome
     public let recognition: GrammarRecognition
     public let root: SyntaxNode?
@@ -77,7 +77,7 @@ public struct LRPL0Parser: PL0ParserProtocol {
     }
     public func parse(_ input: ParserInput) -> ParserOutput { output(for: parseDetailed(input), input: input) }
     func output(for detailed: LRParseArtifact, input: ParserInput) -> ParserOutput {
-        ReferencePL0Parser().parse(input)
+        PL0Frontend(languageKit: languageKit).output(input)
     }
 }
 
@@ -94,12 +94,12 @@ public struct EarleyPL0Parser: PL0ParserProtocol {
     }
     public func parse(_ input: ParserInput) -> ParserOutput { output(for: parseDetailed(input), input: input) }
     func output(for detailed: EarleyParseArtifact, input: ParserInput) -> ParserOutput {
-        ReferencePL0Parser().parse(input)
+        PL0Frontend(languageKit: languageKit).output(input)
     }
 }
 
 /// Both cold and warm LR artifacts project this one native execution. The
-/// reference parser remains responsible for the separate editing CST/recovery.
+/// grammar-driven parser remains responsible for the separate editing CST/recovery.
 public struct IncrementalLRPL0Parser: Sendable {
     private let runtime = LRIncrementalRuntime()
     private let table: LRRuntimeTable
@@ -327,4 +327,20 @@ private func reconstructedSource(_ tokens: [PL0Token]) -> String {
         units.replaceSubrange(token.range.location..<(token.range.location + lexeme.count), with: lexeme)
     }
     return String(decoding: units, as: UTF16.self)
+}
+
+private extension PL0Frontend {
+    /// Direct protocol callers can omit source; reuse the existing coordinate
+    /// reconstruction and their original typed tokens, without a second lexer.
+    func output(_ input: ParserInput) -> ParserOutput {
+        let source = input.source ?? reconstructedSource(input.tokens)
+        let prepared = PL0PreparedFrontend(sourceSnapshot: .init(text: source), change: nil,
+            lexed: .init(tokens: input.tokens, diagnostics: input.lexicalDiagnostics),
+            languageKit: languageKit, lexingNanoseconds: 0,
+            lexMetrics: .init(scannedUTF16Length: source.utf16.count, generatedTokenCount: input.tokens.count,
+                reusedPrefixTokenCount: 0, reusedSuffixTokenCount: 0, converged: false, incremental: false))
+        let parsed = parse(prepared)
+        return ParserOutput(syntaxTree: parsed.syntaxTree, diagnostics: parsed.diagnostics,
+            recovery: parsed.recovery, reuseMetrics: parsed.metrics.incrementalParsing)
+    }
 }

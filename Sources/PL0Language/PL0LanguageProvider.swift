@@ -31,8 +31,13 @@ public struct PL0Provider: LanguageToolingProvider {
     public static func recoveryReplacement(for action: LanguageProviderRecoveryAction) -> String? {
         switch action {
         case .insert(let terminal, _):
-            return ["'period'": ".", "'semicolon'": ";", "'comma'": ",",
-                    "'rightParen'": ")", "'assign'": ":="][terminal]
+            guard let kind = PL0TokenKind.allCases.first(where: { $0.displayName == terminal }),
+                  let rule = PL0LanguageKit.bundled.artifact.lexicalSpecification.significantRules.first(where: { $0.name == kind.grammarName }),
+                  case .literal(let spelling) = rule.matcher else { return nil }
+            // This context-free host hook cannot inspect neighboring source.
+            // Separate word literals conservatively so inserting END/THEN/DO
+            // beside an identifier or number never merges authored tokens.
+            return spelling.allSatisfy { $0.isLetter } ? " \(spelling) " : spelling
         case .delete: return ""
         default: return nil
         }
@@ -52,7 +57,7 @@ public actor PL0ProviderSession: LanguageToolingSession {
     private var currentPrepared: PL0PreparedFrontend?
     package private(set) var analysisState: PL0ProviderAnalysisState?
 
-    public init(engine: ParserEngine = .referenceLL,
+    public init(engine: ParserEngine = .grammarLL,
                 languageKit: PL0LanguageKit = .bundled,
                 documentURI: String = "language-document://pl0") {
         self.init(backend: PL0LanguageSession(engine: engine, languageKit: languageKit),

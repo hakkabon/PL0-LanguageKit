@@ -40,7 +40,7 @@ public struct PL0Formatter: Sendable {
     /// Reuse the same writer after candidate-owned recognition. No second
     /// parser is invoked, and a recovered/partial tree never authorizes formatting.
     package func format(validated parsed: PL0ParseResult) throws -> String {
-        guard parsed.diagnostics.isEmpty else {
+        guard parsed.syntaxAvailability == .complete, parsed.diagnostics.isEmpty else {
             throw PL0FormatterError.invalidSource(parsed.diagnostics)
         }
 

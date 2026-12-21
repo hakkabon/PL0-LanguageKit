@@ -1,12 +1,13 @@
+import PL0Experiments
 import Foundation
 import Testing
 @testable import PL0Language
 
-@Suite("PL/0 parser reuse")
+@Suite("Reference oracle region-cache regressions")
 struct ParserReuseTests {
     @Test func localExpressionEditReusesSurroundingStatements() async throws {
         let original = "begin a := 1; b := 2; c := 3 end."
-        let session = PL0LanguageSession()
+        let session = PL0ReferenceLanguageSession()
         let first = await session.parse(SourceSnapshot(version: 1, text: original))
         let range = (original as NSString).range(of: "2")
         let changed = (original as NSString).replacingCharacters(in: range, with: "200")
@@ -16,7 +17,7 @@ struct ParserReuseTests {
                              replacedRange: SourceRange(location: range.location,
                                                         length: range.length),
                              replacementLength: 3)))
-        let full = PL0Frontend().parse(SourceSnapshot(version: 2, text: changed))
+        let full = PL0ReferenceFrontend().parse(SourceSnapshot(version: 2, text: changed))
 
         #expect(!first.metrics.incrementalParsing.incremental)
         #expect(second.metrics.incrementalParsing.incremental)
@@ -36,7 +37,7 @@ struct ParserReuseTests {
 
     @Test func insertionBeforeStatementRelocatesAndReusesItsTree() async throws {
         let original = "begin x := 1; y := 2 end."
-        let session = PL0LanguageSession()
+        let session = PL0ReferenceLanguageSession()
         let first = await session.parse(SourceSnapshot(version: 1, text: original))
         let insertion = (original as NSString).range(of: "x := 1").location
         let added = "z := 0; "
@@ -59,7 +60,7 @@ struct ParserReuseTests {
     }
 
     @Test func skippedTokenizerVersionSafelyDisablesParserReuse() async {
-        let session = PL0LanguageSession()
+        let session = PL0ReferenceLanguageSession()
         _ = await session.parse(SourceSnapshot(version: 1,
                                                 text: "begin x := 1 end."))
         let result = await session.parse(SourceSnapshot(
@@ -76,7 +77,7 @@ struct ParserReuseTests {
     @Test func repeatedEditsRemainEquivalentToFullReferenceParse() async {
         var text = "begin a := 1; b := 2; c := 3; d := 4 end."
         var version: UInt64 = 1
-        let session = PL0LanguageSession()
+        let session = PL0ReferenceLanguageSession()
         _ = await session.parse(SourceSnapshot(version: version, text: text))
         let edits = [("1", "10"), ("3", "30"), ("b := 2", "b := a + 2"),
                      ("d := 4", "while d > 0 do d := d - 1")]
@@ -92,7 +93,7 @@ struct ParserReuseTests {
                                  replacedRange: SourceRange(location: range.location,
                                                             length: range.length),
                                  replacementLength: (replacement as NSString).length)))
-            let full = PL0Frontend().parse(SourceSnapshot(version: version, text: next))
+            let full = PL0ReferenceFrontend().parse(SourceSnapshot(version: version, text: next))
             expectEquivalent(incremental, full)
             text = next
         }
@@ -100,7 +101,7 @@ struct ParserReuseTests {
 
     @Test func outerReuseRetainsFineGrainedEntriesForTheFollowingEdit() async {
         let original = "// header\nbegin a := 1; b := 2; c := 3 end."
-        let session = PL0LanguageSession()
+        let session = PL0ReferenceLanguageSession()
         let first = await session.parse(SourceSnapshot(version: 1, text: original))
 
         let whitespaceLocation = (original as NSString).range(of: "header").location
@@ -122,7 +123,7 @@ struct ParserReuseTests {
                              replacedRange: SourceRange(location: middle.location,
                                                         length: middle.length),
                              replacementLength: 2)))
-        let full = PL0Frontend().parse(SourceSnapshot(version: 3, text: changed))
+        let full = PL0ReferenceFrontend().parse(SourceSnapshot(version: 3, text: changed))
         expectEquivalent(fineReuse, full)
         #expect(fineReuse.metrics.incrementalParsing.reusedNodeCount > 0)
 
@@ -135,7 +136,7 @@ struct ParserReuseTests {
 
     @Test func recoveredRegionReplaysRepairsWhenAnotherRegionChanges() async {
         let original = "begin a := ; b := 2 end."
-        let session = PL0LanguageSession()
+        let session = PL0ReferenceLanguageSession()
         let first = await session.parse(SourceSnapshot(version: 1, text: original))
         let range = (original as NSString).range(of: "2")
         let changed = (original as NSString).replacingCharacters(in: range,
@@ -147,7 +148,7 @@ struct ParserReuseTests {
                 replacedRange: SourceRange(location: range.location,
                                            length: range.length),
                 replacementLength: 2)))
-        let fresh = PL0Frontend().parse(SourceSnapshot(version: 2, text: changed))
+        let fresh = PL0ReferenceFrontend().parse(SourceSnapshot(version: 2, text: changed))
 
         expectEquivalent(incremental, fresh)
         #expect(incremental.metrics.incrementalParsing.reusedNodeCount > 0)

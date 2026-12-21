@@ -13,7 +13,7 @@ struct GrammarProviderTrialTests {
         let source = "const n=3; var x; procedure p; x:=n; begin x:=0; call p end."
         let snapshot = IncrementalParsing.SourceSnapshot(text: source, revision: .init(10))
         let candidate = makeGrammarLLProviderSession(documentURI: "file:///trial.pl0")
-        let reference = PL0ProviderSession(documentURI: "file:///trial.pl0")
+        let reference = makeReferenceProviderSession(documentURI: "file:///trial.pl0")
         let actual = try await candidate.analyze(snapshot, change: nil)
         let expected = try await reference.analyze(snapshot, change: nil)
         #expect(await candidate.analysisState == .complete)
@@ -159,7 +159,7 @@ struct GrammarProviderTrialTests {
         let kit = try PL0LanguageKit.compile(source: PL0LanguageKit.bundled.artifact.source.replacingOccurrences(of: "| CALL IDENTIFIER\n", with: ""), revision: 2)
         let provider = makeGrammarLLProviderSession(languageKit: kit)
         let source = IncrementalParsing.SourceSnapshot(text: "procedure p; ; call p.")
-        #expect(PL0Frontend().parse(source).diagnostics.isEmpty)
+        #expect(PL0ReferenceFrontend().parse(source).diagnostics.isEmpty)
         let actual = try await provider.analyze(source, change: nil)
         #expect(!actual.diagnostics.isEmpty)
         #expect(actual.artifact == kit.artifact.incrementalIdentity)
@@ -170,12 +170,11 @@ struct GrammarProviderTrialTests {
             of: "| CALL IDENTIFIER\n", with: "| CALL IDENTIFIER LPAREN RPAREN\n")
         let provider = makeGrammarLLProviderSession(languageKit: try PL0LanguageKit.compile(source: grammar))
         _ = try await provider.analyze(.init(text: "var old; old:=1."), change: nil)
-        await #expect(throws: PL0GrammarCSTTrialError.self) {
-            try await provider.analyze(.init(text: "call p().", revision: .init(1)), change: nil)
-        }
-        #expect(await provider.analysisState == nil)
+        let failed = try await provider.analyze(.init(text: "call p().", revision: .init(1)), change: nil)
+        #expect(!failed.diagnostics.isEmpty && failed.recoveryEdits.isEmpty)
+        #expect(await provider.analysisState == .diagnosticsOnly)
         try await expectUnavailable(provider)
-        await #expect(throws: LanguageToolingError.documentNotAnalyzed) { try await provider.semanticTokens() }
+        #expect(try await !provider.semanticTokens().data.isEmpty)
     }
 
     @Test(arguments: [false, true])

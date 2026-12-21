@@ -119,8 +119,8 @@ public extension ParseResult {
         let reuse = try reuseEvidence(snapshot: snapshot,
                                       semanticReuse: semanticReuse)
         let operationMeasurements = try measurementsForExperiment()
-        let status: ExperimentParseStatus = recovery.isClean && diagnostics.isEmpty
-            ? .accepted : .recovered
+        let status: ExperimentParseStatus = syntaxAvailability == .diagnosticsOnly
+            ? .rejected : (recovery.isClean && diagnostics.isEmpty ? .accepted : .recovered)
 
         return try ParseExperimentRun(
             id: runID ?? "\(snapshot.version):\(parser.id)",
@@ -129,7 +129,7 @@ public extension ParseResult {
             diagnostics: diagnosticEvidence,
             recovery: RecoveryEvidence(edits: recoveryEdits), reuse: reuse,
             measurements: operationMeasurements,
-            syntaxFingerprint: StableFingerprint.fnv1a64(root.outline()))
+            syntaxFingerprint: syntaxAvailability == .diagnosticsOnly ? nil : StableFingerprint.fnv1a64(root.outline()))
     }
 
     private func executionPath() throws -> EngineExecutionPath {
@@ -137,19 +137,19 @@ public extension ParseResult {
         let fallbackReason: String?
         switch algorithmArtifact {
         case .lr(let artifact) where !artifact.recognition.accepted:
-            fallbackReason = "SLR recognizer rejected the input; reference LL recovery produced the editor result."
+            fallbackReason = "SLR recognizer rejected the input; canonical grammar-driven LL analysis produced the editor result."
         case .earley(let artifact) where !artifact.recognition.accepted:
-            fallbackReason = "Earley recognizer rejected the input; reference LL recovery produced the editor result."
+            fallbackReason = "Earley recognizer rejected the input; canonical grammar-driven LL analysis produced the editor result."
         case .lr where tokens.contains(where: { $0.kind == .invalid }),
              .earley where tokens.contains(where: { $0.kind == .invalid }):
-            fallbackReason = "Lexical diagnostics required reference LL recovery."
+            fallbackReason = "Lexical diagnostics prevented canonical syntax analysis."
         default:
             fallbackReason = nil
         }
         if let fallbackReason {
             let fallback = try ExperimentEngineIdentity(
-                id: "reference-ll", displayName: "Reference LL",
-                algorithm: "LL recursive descent", implementation: "PL0-LanguageKit.PL0Language")
+                id: "grammar-ll", displayName: "Grammar LL",
+                algorithm: "LL(1) grammar CST projection", implementation: "LL-Parsing.LLParser + PL0-LanguageKit.PL0Language")
             return try EngineExecutionPath(requested: requested, effective: fallback,
                                            fallbackReason: fallbackReason)
         }
@@ -159,14 +159,18 @@ public extension ParseResult {
     private func experimentEngine(_ descriptor: ParserDescriptor) throws -> ExperimentEngineIdentity {
         let algorithm = switch descriptor.id {
         case "reference-ll": "LL recursive descent"
-        case "grammar-ll-cst-trial": "LL(1) grammar CST projection"
+        case "grammar-ll", "grammar-ll-cst-trial": "LL(1) grammar CST projection"
         case "slr-1": "SLR(1)"
         case "earley": "Earley"
         default: descriptor.displayName
         }
-        let implementation = descriptor.id == "grammar-ll-cst-trial"
-            ? "LL-Parsing.LLParser + PL0-LanguageKit.PL0Experiments"
-            : "PL0-LanguageKit.PL0Language"
+        let implementation: String
+        switch descriptor.id {
+        case "grammar-ll": implementation = "LL-Parsing.LLParser + PL0-LanguageKit.PL0Language"
+        case "reference-ll": implementation = "PL0-LanguageKit.PL0Experiments.ReferencePL0Parser"
+        case "grammar-ll-cst-trial": implementation = "LL-Parsing.LLParser + PL0-LanguageKit.PL0Experiments"
+        default: implementation = "PL0-LanguageKit.PL0Language"
+        }
         return try ExperimentEngineIdentity(
             id: descriptor.id, displayName: descriptor.displayName,
             algorithm: algorithm, implementation: implementation)

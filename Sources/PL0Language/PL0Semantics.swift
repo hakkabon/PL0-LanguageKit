@@ -245,6 +245,7 @@ private final class Analyzer {
     private let previous: SemanticCache?
     private let tokens: [PL0Token]
     private let root: SyntaxNode
+    private let syntaxAvailability: PL0SyntaxAvailability
     private let sourceTokens: [SourceRange: PL0Token]
     private let followingOffsets: [Int: Int]
     private var symbols: [String: PL0Symbol] = [:]
@@ -264,6 +265,7 @@ private final class Analyzer {
         self.previous = previous
         tokens = prepared.input.tokens
         root = parse.root
+        syntaxAvailability = parse.syntaxAvailability
         // CST spans end at the last consumed token. Extend scope coverage
         // through following trivia so a caret before the next token/EOF is
         // still inside its scope. This is coordinate mapping, not recognition.
@@ -280,7 +282,7 @@ private final class Analyzer {
 
 
     func build() -> (model: PL0SemanticModel, cache: SemanticCache) {
-        guard !tokens.isEmpty else { return (emptyModel(), nextCache) }
+        guard syntaxAvailability != .diagnosticsOnly, !tokens.isEmpty else { return (emptyModel(), nextCache) }
         visit(root)
         for token in tokens {
             if let classification = token.kind.lexicalSemanticClassification {

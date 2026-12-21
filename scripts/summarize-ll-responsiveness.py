@@ -64,8 +64,12 @@ metadata["compilerFlags"] = ["-O", "-enable-testing"]
 # actual source bytes rather than presenting HEAD as the complete provenance.
 metadata["sourceSHA256"] = {
     path: hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest()
-    for path in ["Sources/PL0Experiments/PL0GrammarPartialSyntax.swift",
-                 "Sources/PL0Experiments/PL0GrammarCSTTrial.swift",
+    for path in ["Sources/PL0Language/PL0PartialSyntax.swift",
+                 "Sources/PL0Language/PL0GrammarParser.swift",
+                 "Sources/PL0Language/PL0SyntaxProjection.swift",
+                 "Sources/PL0Language/PL0GrammarSession.swift",
+                 "Sources/PL0Experiments/PL0ReferenceParser.swift",
+                 "Sources/PL0Experiments/PL0ReferenceParserCache.swift",
                  "Tests/PL0LanguageTests/PL0LLResponsivenessBenchmarkTests.swift",
                  "../LL-Parsing/Sources/LL-Parsing/ParserLogger.swift"]
 }

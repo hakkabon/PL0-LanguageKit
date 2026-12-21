@@ -1,3 +1,5 @@
+> Production follow-up: see [Grammar-driven LL production](GrammarLLProduction.md). The internal-only status below describes the earlier trial; its acceptance expectations remain in force.
+
 # PL/0 recovery acceptance corpus
 
 The experimental grammar-driven LL parser now has named acceptance expectations

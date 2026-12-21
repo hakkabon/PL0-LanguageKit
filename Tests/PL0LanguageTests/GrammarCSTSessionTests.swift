@@ -57,7 +57,7 @@ struct GrammarCSTSessionTests {
 
     @Test func lexicalFailuresResetNativeStateAndSameRevisionTextIsNotACacheKey() throws {
         var session = PL0GrammarCSTSession()
-        let frontend = PL0Frontend()
+        let frontend = PL0ReferenceFrontend()
         _ = try verify(&session, frontend.prepare(IncrementalParsing.SourceSnapshot(text: "var x; x:=1.")))
         let bad = frontend.prepare(IncrementalParsing.SourceSnapshot(text: "var x; x:=@."))
         #expect(throws: PL0GrammarCSTTrialError.lexicalFailure) { try session.analyze(bad) }
@@ -68,11 +68,11 @@ struct GrammarCSTSessionTests {
 
     @Test func changedGrammarRejectsMismatchedInputAndClearsOldState() throws {
         var session = PL0GrammarCSTSession()
-        let frontend = PL0Frontend()
+        let frontend = PL0ReferenceFrontend()
         let initial = frontend.prepare(IncrementalParsing.SourceSnapshot(text: "var x; x:=1."))
         _ = try session.analyze(initial)
         let changed = try PL0LanguageKit.compile(source: PL0LanguageKit.bundled.artifact.source.replacingOccurrences(of: "| CALL IDENTIFIER\n", with: ""), revision: 2)
-        let other = PL0Frontend(languageKit: changed).prepare(IncrementalParsing.SourceSnapshot(text: "."))
+        let other = PL0ReferenceFrontend(languageKit: changed).prepare(IncrementalParsing.SourceSnapshot(text: "."))
         #expect(throws: PL0LanguageKitError.self) { try session.analyze(other) }
         let reset = try session.analyze(initial)
         #expect(reset.evidence.nativeReuse?.reusedRules == 0)
@@ -108,7 +108,7 @@ struct GrammarCSTSessionTests {
                 #expect(analysis.semantics.visibleSymbols(at: token.range.location) == semantics.visibleSymbols(at: token.range.location))
             }
             if expected.diagnostics.isEmpty {
-                let reference = PL0Frontend().parse(prepared)
+                let reference = PL0ReferenceFrontend().parse(prepared)
                 #expect(analysis.parse.syntaxTree == reference.syntaxTree)
                 let oracle = PL0SemanticAnalyzer().analyze(prepared, parse: reference)
                 #expect(analysis.semantics.symbols == oracle.symbols && analysis.semantics.references == oracle.references)

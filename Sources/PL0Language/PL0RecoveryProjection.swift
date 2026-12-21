@@ -2,15 +2,14 @@ import Foundation
 import Grammar
 import LL_Parsing
 import Parser
-import PL0Language
 
 /// Translation only: LL owns the repairs, Parser owns source replay and terminal
 /// dispositions. No source scanning, recognition or semantic binding lives here.
-enum TrialRecoveryProjection {
+enum PL0RecoveryProjection {
     static func kind(_ terminal: Terminal) throws -> PL0TokenKind {
         guard case .string(let name) = terminal,
               let kind = PL0TokenKind.allCases.first(where: { $0.grammarName == name }) else {
-            throw PL0GrammarCSTTrialError.unsupportedTerminal(terminal.description)
+            throw PL0GrammarParserError.unsupportedTerminal(terminal.description)
         }
         return kind
     }

@@ -6,14 +6,14 @@ import Testing
 
 @Suite("PL/0 experiment contract adapter")
 struct PL0ExperimentContractTests {
-    @Test func exportsCleanReferenceParse() throws {
+    @Test func exportsCleanGrammarParse() throws {
         let snapshot = SourceSnapshot(version: 4, text: "begin call p end.")
         let result = PL0Frontend().parse(snapshot)
         let run = try result.experimentRun(
             snapshot: snapshot, documentURI: "file:///program.pl0")
 
         #expect(run.status == .accepted)
-        #expect(run.execution.requested.id == "reference-ll")
+        #expect(run.execution.requested.id == "grammar-ll")
         #expect(!run.execution.usedFallback)
         #expect(run.source.document.coordinateSpace == .utf16)
         #expect(run.tokenSnapshot.tokens.last?.channel == .endOfFile)
@@ -28,7 +28,7 @@ struct PL0ExperimentContractTests {
             snapshot: snapshot, documentURI: "file:///broken.pl0")
 
         #expect(run.execution.requested.id == "slr-1")
-        #expect(run.execution.effective.id == "reference-ll")
+        #expect(run.execution.effective.id == "grammar-ll")
         #expect(run.execution.usedFallback)
         #expect(run.status == .recovered)
         #expect(run.recovery.edits.contains { $0.kind == .insert && $0.tokenKind == "then" })
@@ -55,7 +55,7 @@ struct PL0ExperimentContractTests {
         let tokenReuse = run.reuse.measurements.first { $0.dimension == .tokens }
         let syntaxReuse = run.reuse.measurements.first { $0.dimension == .syntaxNodes }
         #expect(tokenReuse?.reused ?? 0 > 0)
-        #expect(syntaxReuse?.reused ?? 0 > 0)
+        #expect(syntaxReuse?.reused == 0) // Native reuse does not preserve projected CST node identity.
     }
 
     @Test func analysisExportsDependencyAwareSemanticReuseSeparately() async throws {

@@ -9,7 +9,7 @@ import Testing
 struct GrammarRecoveryTrialTests {
     @Test(arguments: [".", "var x; x := 1.", "begin end.", "/*😀*/\r\nvar x; x := 1."])
     func validInputsNeedNoRepair(_ source: String) throws {
-        let prepared = PL0Frontend().prepare(IncrementalParsing.SourceSnapshot(text: source, revision: .init(1)))
+        let prepared = PL0ReferenceFrontend().prepare(IncrementalParsing.SourceSnapshot(text: source, revision: .init(1)))
         let candidate = try PL0GrammarCSTTrial().parseRecovering(prepared)
         #expect(candidate.complete)
         #expect(candidate.repairCost == 0)
@@ -38,7 +38,7 @@ struct GrammarRecoveryTrialTests {
     @Test(arguments: cases)
     func malformedRepairCampaign(_ example: RecoveryCase) throws {
         let source = example.source
-        let frontend = PL0Frontend()
+        let frontend = PL0ReferenceFrontend()
         let prepared = frontend.prepare(IncrementalParsing.SourceSnapshot(text: source, revision: .init(2)))
         let reference = frontend.parse(prepared)
         let candidate = try PL0GrammarCSTTrial().parseRecovering(prepared)
@@ -101,7 +101,7 @@ struct GrammarRecoveryTrialTests {
 
     @Test(arguments: separators)
     func declarationSeparatorsRetainGrammarOwnedDeclarations(_ example: SeparatorCase) throws {
-        let prepared = PL0Frontend().prepare(IncrementalParsing.SourceSnapshot(text: example.source, revision: .init(6)))
+        let prepared = PL0ReferenceFrontend().prepare(IncrementalParsing.SourceSnapshot(text: example.source, revision: .init(6)))
         let candidate = try PL0GrammarCSTTrial().parseRecovering(prepared)
         let tree = try #require(candidate.validatedTree)
         #expect(candidate.recovery.status == .recovered)
@@ -157,7 +157,7 @@ struct GrammarRecoveryTrialTests {
 
     @Test(arguments: eofCases)
     func finalPunctuationRetainsAuthoredTokensAndDeclarationNames(_ example: EOFCase) throws {
-        let prepared = PL0Frontend().prepare(IncrementalParsing.SourceSnapshot(text: example.source, revision: .init(7)))
+        let prepared = PL0ReferenceFrontend().prepare(IncrementalParsing.SourceSnapshot(text: example.source, revision: .init(7)))
         let candidate = try PL0GrammarCSTTrial().parseRecovering(prepared)
         let tree = try #require(candidate.validatedTree)
         #expect(candidate.recovery.status == .recovered)
@@ -185,7 +185,7 @@ struct GrammarRecoveryTrialTests {
 
     @Test(arguments: ["", "var", "var x,", "const a =", "const a=1,", "call", "procedure", "var x; x :=", "var x; x := 1 +", "var x; x := ("])
     func incompleteSemanticContentIsNotReplacedByEOFPunctuation(_ source: String) throws {
-        let prepared = PL0Frontend().prepare(IncrementalParsing.SourceSnapshot(text: source, revision: .init(8)))
+        let prepared = PL0ReferenceFrontend().prepare(IncrementalParsing.SourceSnapshot(text: source, revision: .init(8)))
         let candidate = try PL0GrammarCSTTrial().parseRecovering(prepared)
         // Legacy FOLLOW resynchronization can label an empty abandoned start
         // rule 'recovered'. Strict replay, not that label, gates completeness.
@@ -202,11 +202,11 @@ struct GrammarRecoveryTrialTests {
     /// and honest failures over grammar-shaped edits without a token fallback.
     @Test func singleTokenDeletionCampaignPreservesSourceOwnership() throws {
         for source in PL0ConformanceCorpus.mutationSeeds {
-            let original = PL0Frontend().prepare(IncrementalParsing.SourceSnapshot(text: source, revision: .init(4)))
+            let original = PL0ReferenceFrontend().prepare(IncrementalParsing.SourceSnapshot(text: source, revision: .init(4)))
             for token in original.lexed.tokens where token.kind != .endOfFile {
                 let changed = (source as NSString).replacingCharacters(in:
                     NSRange(location: token.range.location, length: token.range.length), with: "")
-                let prepared = PL0Frontend().prepare(IncrementalParsing.SourceSnapshot(text: changed, revision: .init(5)))
+                let prepared = PL0ReferenceFrontend().prepare(IncrementalParsing.SourceSnapshot(text: changed, revision: .init(5)))
                 let candidate = try PL0GrammarCSTTrial().parseRecovering(prepared)
                 #expect(candidate.sourceMap.tokens.allSatisfy {
                     $0.range.location >= 0 && $0.range.end <= changed.utf16.count
@@ -235,7 +235,7 @@ struct GrammarRecoveryTrialTests {
     }
 
     @Test func abandonedNonterminalDoesNotCertifyCompleteRepair() throws {
-        let prepared = PL0Frontend().prepare(IncrementalParsing.SourceSnapshot(text: "var x; x := .", revision: .init(3)))
+        let prepared = PL0ReferenceFrontend().prepare(IncrementalParsing.SourceSnapshot(text: "var x; x := .", revision: .init(3)))
         let candidate = try PL0GrammarCSTTrial().parseRecovering(prepared)
         #expect(!candidate.complete)
         #expect(candidate.validatedTree == nil)

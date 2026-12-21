@@ -4,14 +4,14 @@ import Testing
 
 @Suite("PL/0 parser-state ownership")
 struct ParserStateTests {
-    @Test func referenceSessionsHaveNoSupplementaryRuntime() {
+    @Test func grammarSessionsHaveNoSupplementaryRuntime() {
         let state = PL0ParserState(engine: .referenceLL, languageKit: .bundled)
         guard case .none = state.supplementary else { Issue.record("Unexpected supplementary engine"); return }
-        #expect(state.canonicalCache == nil)
+        #expect(state.analysis == nil)
     }
 
     @Test(arguments: ParserEngine.allCases)
-    func canonicalRecoveryAndReuseSurviveEveryEngine(engine: ParserEngine) throws {
+    func canonicalRecoveryAndResetSurviveEveryEngine(engine: ParserEngine) throws {
         var tokenizer = PL0IncrementalTokenizer()
         let frontend = PL0Frontend(engine: engine)
         var state = PL0ParserState(engine: engine, languageKit: .bundled)
@@ -32,14 +32,15 @@ struct ParserStateTests {
         #expect(warm.syntaxTree == fresh.syntaxTree)
         #expect(warm.diagnostics == fresh.diagnostics)
         #expect(warm.recovery == fresh.recovery)
-        #expect(warm.metrics.incrementalParsing.reusedNodeCount > 0)
-        #expect(!warm.recovery.isClean)
+        #expect(warm.metrics.incrementalParsing.reusedNodeCount == 0)
+        #expect(!warm.metrics.incrementalParsing.incremental) // Recovered input did not seed a native memo.
+        #expect(!warm.diagnostics.isEmpty)
         switch (engine, state.supplementary) {
         case (.referenceLL, .none), (.generatedLR, .lr), (.earley, .earley): break
         default: Issue.record("Wrong supplementary engine")
         }
         state.reset()
-        #expect(state.canonicalCache == nil)
+        #expect(state.analysis == nil)
         let reset = frontend.parse(input, state: &state)
         #expect(reset.syntaxTree == fresh.syntaxTree)
         #expect(reset.metrics.incrementalParsing.reusedNodeCount == 0)
@@ -65,7 +66,7 @@ struct ParserStateTests {
             source: PL0LanguageKit.bundled.artifact.source + "\n", revision: 2)
         let frontend = PL0Frontend(engine: engine, languageKit: changed)
         var state = PL0ParserState(engine: engine, languageKit: changed)
-        #expect(state.canonicalCache == nil)
+        #expect(state.analysis == nil)
         let input = frontend.prepare(.init(version: 1, text: "var x; x := 1."))
         let parsed = frontend.parse(input, state: &state)
         #expect(parsed.grammarArtifact == changed.artifact.grammarIdentity)

@@ -18,7 +18,7 @@ struct GrammarCSTTrialTests {
     ]
 
     private func analyses(_ source: String, kit: PL0LanguageKit = .bundled) throws -> (PL0Analysis, PL0Analysis) {
-        let frontend = PL0Frontend(languageKit: kit)
+        let frontend = PL0ReferenceFrontend(languageKit: kit)
         // One shared lexical snapshot supplies both parsers. No second lexing,
         // reference-parser output or semantic facts enter the candidate path.
         let prepared = frontend.prepare(IncrementalParsing.SourceSnapshot(text: source, revision: .init(17)))
@@ -43,7 +43,7 @@ struct GrammarCSTTrialTests {
         #expect(candidate.parse.losslessTokens == reference.parse.losslessTokens)
         #expect(candidate.parse.grammarArtifact == reference.parse.grammarArtifact)
         #expect(candidate.parse.recoveryActions.isEmpty)
-        #expect(candidate.parse.parser.id == "grammar-ll-cst-trial")
+        #expect(candidate.parse.parser.id == "grammar-ll")
         #expect(!candidate.parse.metrics.incrementalParsing.incremental)
         #expect(candidate.parse.metrics.incrementalParsing.reusedNodeCount == 0)
         #expect(candidate.parse.metrics.incrementalParsing.parsedNodeCount == candidate.parse.root.nodeCount)
@@ -87,7 +87,7 @@ struct GrammarCSTTrialTests {
 
     @Test(arguments: PL0ConformanceCorpus.rejected + [". ."])
     func malformedInputIsRejectedWithoutClaimingRecovery(source: String) throws {
-        let prepared = PL0Frontend().prepare(IncrementalParsing.SourceSnapshot(text: source))
+        let prepared = PL0ReferenceFrontend().prepare(IncrementalParsing.SourceSnapshot(text: source))
         do {
             _ = try PL0GrammarCSTTrial().parse(prepared)
             Issue.record("The valid-input trial must not silently use a repaired or reference tree")
@@ -103,7 +103,7 @@ struct GrammarCSTTrialTests {
         let changed = original.replacingOccurrences(of: "| CALL IDENTIFIER\n", with: "")
         #expect(changed != original)
         let kit = try PL0LanguageKit.compile(source: changed, revision: 2)
-        let frontend = PL0Frontend(languageKit: kit)
+        let frontend = PL0ReferenceFrontend(languageKit: kit)
         let prepared = frontend.prepare(IncrementalParsing.SourceSnapshot(text: "call p."))
         // This expected divergence exposes the current production limitation:
         // the reference recognizer still accepts its hard-coded CALL rule.
@@ -117,10 +117,10 @@ struct GrammarCSTTrialTests {
         let (reference, candidate) = try analyses("var x; x := 1.", kit: kit)
         #expect(candidate.parse.syntaxTree == reference.parse.syntaxTree)
         #expect(candidate.parse.grammarArtifact.revision == 2)
-        let compiler = PL0Compiler(frontend: frontend)
+        let compiler = PL0Compiler(frontend: PL0Frontend(languageKit: kit))
         #expect(try compiler.compile(candidate) == compiler.compile(reference))
         #expect(throws: PL0LanguageKitError.self) {
-            try PL0GrammarCSTTrial(languageKit: kit).parse(PL0Frontend().prepare(IncrementalParsing.SourceSnapshot(text: ".")))
+            try PL0GrammarCSTTrial(languageKit: kit).parse(PL0ReferenceFrontend().prepare(IncrementalParsing.SourceSnapshot(text: ".")))
         }
     }
 
@@ -128,7 +128,7 @@ struct GrammarCSTTrialTests {
         let source = PL0LanguageKit.bundled.artifact.source.replacingOccurrences(
             of: "| CALL IDENTIFIER\n", with: "| CALL IDENTIFIER LPAREN RPAREN\n")
         let kit = try PL0LanguageKit.compile(source: source)
-        let prepared = PL0Frontend(languageKit: kit).prepare(IncrementalParsing.SourceSnapshot(text: "call p()."))
+        let prepared = PL0ReferenceFrontend(languageKit: kit).prepare(IncrementalParsing.SourceSnapshot(text: "call p()."))
         do {
             _ = try PL0GrammarCSTTrial(languageKit: kit).parse(prepared)
             Issue.record("A new grammar shape requires an explicit role projection")
@@ -140,7 +140,7 @@ struct GrammarCSTTrialTests {
     }
 
     @Test func lexicalFailuresNeverEnterRecognition() {
-        let prepared = PL0Frontend().prepare(IncrementalParsing.SourceSnapshot(text: "@."))
+        let prepared = PL0ReferenceFrontend().prepare(IncrementalParsing.SourceSnapshot(text: "@."))
         #expect(throws: PL0GrammarCSTTrialError.lexicalFailure) { try PL0GrammarCSTTrial().parse(prepared) }
     }
     @Test func experimentBundleRetainsNativeProvenanceWithoutFallbackOrReuseClaims() throws {
@@ -149,11 +149,11 @@ struct GrammarCSTTrialTests {
             documentURI: "language-document://grammar-cst-trial")
         let referenceRun = try reference.parse.experimentRun(snapshot: reference.prepared.snapshot,
             documentURI: "language-document://grammar-cst-trial")
-        #expect(candidateRun.execution.requested.id == "grammar-ll-cst-trial")
+        #expect(candidateRun.execution.requested.id == "grammar-ll")
         #expect(candidateRun.execution.effective == candidateRun.execution.requested)
         #expect(!candidateRun.execution.usedFallback)
         #expect(candidateRun.execution.effective.algorithm == "LL(1) grammar CST projection")
-        #expect(candidateRun.execution.effective.implementation == "LL-Parsing.LLParser + PL0-LanguageKit.PL0Experiments")
+        #expect(candidateRun.execution.effective.implementation == "LL-Parsing.LLParser + PL0-LanguageKit.PL0Language")
         #expect(candidateRun.status == .accepted)
         #expect(!candidateRun.reuse.incremental)
         #expect(candidateRun.reuse.measurements.allSatisfy { $0.reused == 0 })

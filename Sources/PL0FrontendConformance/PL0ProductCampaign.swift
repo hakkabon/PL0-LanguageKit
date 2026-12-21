@@ -8,7 +8,7 @@ import PL0Language
 /// definition unchanged; they do not recreate fixtures or reinterpret reuse.
 public enum PL0ProductCampaign {
     public static let campaignProtocol = IncrementalMeasurementProtocol(
-        id: "pl0-product-campaign-v2",
+        id: "pl0-product-campaign-v3",
         warmupIterations: 1,
         measurementIterations: 3)
 
@@ -32,8 +32,8 @@ public enum PL0ProductCampaign {
             switch definition.target {
             case .lexer where definition.edit != nil:
                 minimum[.tokens] = 0.01
-            case .parser where definition.engine == .referenceLL && definition.edit != nil:
-                minimum[.syntaxNodes] = 0.01
+            case .parser where definition.engine == .grammarLL && definition.edit != nil:
+                minimum[.tokens] = 0.01
             case .parser where definition.engine == .generatedLR && definition.edit != nil:
                 minimum[.parserStates] = 0.01
             case .parser where definition.engine == .earley && definition.edit != nil:
@@ -129,24 +129,24 @@ public enum PL0ProductCampaign {
             edit: nil, target: .parser),
         .init(
             scenario: .init(id: "recovery.ll.variable", title: "Recover malformed variable declaration"),
-            engine: .referenceLL, source: PL0ConformanceCorpus.rejected[0],
+            engine: .grammarLL, source: PL0ConformanceCorpus.rejected[0],
             edit: nil, target: .parser),
         .init(
             scenario: .init(id: "recovery.ll.expression", title: "Recover missing constant expression"),
-            engine: .referenceLL, source: PL0ConformanceCorpus.rejected[3],
+            engine: .grammarLL, source: PL0ConformanceCorpus.rejected[3],
             edit: nil, target: .parser),
         .init(
             scenario: .init(id: "edit.lexer.expression", title: "Restart and converge after expression edit"),
-            engine: .referenceLL, source: PL0ConformanceCorpus.mutationSeeds[1],
+            engine: .grammarLL, source: PL0ConformanceCorpus.mutationSeeds[1],
             edit: .init(needle: "x := n", replacement: "x := n + 1"),
             target: .lexer),
         .init(
-            scenario: .init(id: "edit.ll.literal", title: "Reuse LL regions after literal edit"),
-            engine: .referenceLL, source: PL0ConformanceCorpus.mutationSeeds[4],
+            scenario: .init(id: "edit.ll.literal", title: "Reuse native LL rules after literal edit"),
+            engine: .grammarLL, source: PL0ConformanceCorpus.mutationSeeds[4],
             edit: .init(needle: "1", replacement: "2"), target: .parser),
         .init(
             scenario: .init(id: "edit.ll.recovery", title: "Recover after deleting then"),
-            engine: .referenceLL, source: PL0ConformanceCorpus.accepted[4],
+            engine: .grammarLL, source: PL0ConformanceCorpus.accepted[4],
             edit: .init(needle: "then ", replacement: ""), target: .parser),
         .init(
             scenario: .init(id: "edit.lr.literal", title: "Resume native LR stack after literal edit"),
@@ -158,7 +158,7 @@ public enum PL0ProductCampaign {
             edit: .init(needle: "4", replacement: "40"), target: .parser),
         .init(
             scenario: .init(id: "edit.semantic.constant", title: "Reuse semantic bindings after constant edit"),
-            engine: .referenceLL, source: PL0ConformanceCorpus.mutationSeeds[1],
+            engine: .grammarLL, source: PL0ConformanceCorpus.mutationSeeds[1],
             edit: .init(needle: "3", replacement: "4"), target: .semantic),
     ]
 

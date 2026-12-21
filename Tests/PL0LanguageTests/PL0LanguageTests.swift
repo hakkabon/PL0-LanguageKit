@@ -3,7 +3,7 @@ import Foundation
 import Testing
 @testable import PL0Language
 
-@Suite("PL/0 reference language")
+@Suite("PL/0 grammar-driven language")
 struct PL0LanguageTests {
     @Test func tokenizesClassicProgramWithLocations() {
         let source = "const limit = 10;\nvar x;\nbegin x := limit end."
@@ -39,7 +39,7 @@ struct PL0LanguageTests {
         let result = PL0Frontend().parse(SourceSnapshot(
             version: 2, text: "var x; if x < 10 x := x + 1."))
 
-        #expect(result.diagnostics.contains { $0.message.contains("then") })
+        #expect(result.diagnostics.contains { $0.expected.contains(.then) })
         #expect(result.recoveryActions.contains {
             if case .insert(.then, _) = $0 { true } else { false }
         })
@@ -59,9 +59,9 @@ struct PL0LanguageTests {
         let result = PL0Frontend().parse(SourceSnapshot(version: 4, text: "@."))
 
         #expect(result.diagnostics.contains { $0.message.contains("Unexpected character") })
-        #expect(result.recoveryActions.contains {
-            if case .delete(let token) = $0 { token.lexeme == "@" } else { false }
-        })
+        #expect(result.syntaxAvailability == .diagnosticsOnly)
+        #expect(result.recoveryActions.isEmpty) // Lexical failure has no validated repair replay.
+        #expect(result.losslessTokens.map(\.lexeme).joined() == "@.")
     }
 
     @Test func tokenRangesUseUTF16Offsets() {

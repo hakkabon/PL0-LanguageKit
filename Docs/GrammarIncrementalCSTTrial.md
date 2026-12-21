@@ -1,3 +1,5 @@
+> Production follow-up: see [Grammar-driven LL production](GrammarLLProduction.md). The internal-only status below describes the earlier trial; its acceptance expectations remain in force.
+
 # Native incremental LL CST and semantic parity
 
 `PL0GrammarCSTSession` is an experimental per-document companion to

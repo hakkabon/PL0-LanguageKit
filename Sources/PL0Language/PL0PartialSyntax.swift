@@ -1,11 +1,10 @@
 import LL_Parsing
-import PL0Language
 
 /// Eligibility follows parser-owned rule slots. Arithmetic holes require an
 /// authored assignment, or a condition with an authored predicate/operator and
 /// clause delimiter. Declaration-name holes require an authored equality and
 /// numeric value. No source recognizer guesses a missing name, value or operator.
-enum TrialPartialSyntax {
+enum PL0PartialSyntax {
     private enum Context {
         case assignmentTarget
         case constantName

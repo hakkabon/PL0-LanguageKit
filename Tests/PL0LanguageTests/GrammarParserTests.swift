@@ -37,7 +37,7 @@ struct GrammarParserTests {
         let snapshot = SourceSnapshot(version: 7,
                                       text: "var x; begin x := 1; x := x + 1 end.")
         let results = ParserEngine.allCases.map { PL0Frontend(engine: $0).parse(snapshot) }
-        #expect(results.map(\.parser.id) == ["reference-ll", "slr-1", "earley"])
+        #expect(results.map(\.parser.id) == ["grammar-ll", "slr-1", "earley"])
         #expect(results.allSatisfy { $0.diagnostics.isEmpty })
         #expect(results.map(\.root.kind) == ["Program", "Program", "Program"])
         #expect(results.dropFirst().allSatisfy {

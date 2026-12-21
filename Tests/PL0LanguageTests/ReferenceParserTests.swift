@@ -1,3 +1,4 @@
+import PL0Experiments
 import Testing
 @testable import PL0Language
 
@@ -23,7 +24,7 @@ struct ReferenceParserTests {
         "begin if x <= 10 then x := 1; if x >= 2 then x := 0 end.",
     ])
     func acceptsControlledGrammarCorpus(source: String) {
-        let result = PL0Frontend().parse(SourceSnapshot(version: 1, text: source))
+        let result = PL0ReferenceFrontend().parse(SourceSnapshot(version: 1, text: source))
 
         #expect(result.diagnostics.isEmpty, "\(source): \(result.diagnostics)")
         #expect(result.recoveryActions.isEmpty)
@@ -32,7 +33,7 @@ struct ReferenceParserTests {
 
     @Test func missingTokenDiagnosticPublishesExpectedTerminal() {
         let source = "var x; if x < 10 x := 1."
-        let result = PL0Frontend().parse(SourceSnapshot(version: 1, text: source))
+        let result = PL0ReferenceFrontend().parse(SourceSnapshot(version: 1, text: source))
         let diagnostic = result.diagnostics.first { $0.expected.contains(.then) }
 
         #expect(diagnostic != nil)
@@ -43,7 +44,7 @@ struct ReferenceParserTests {
 
     @Test func panicRecoveryPreservesStatementAfterGarbage() {
         let source = "var x; begin x := 1; 123; x := 2 end."
-        let result = PL0Frontend().parse(SourceSnapshot(version: 1, text: source))
+        let result = PL0ReferenceFrontend().parse(SourceSnapshot(version: 1, text: source))
 
         #expect(result.diagnostics.contains { $0.message == "Expected a statement" })
         #expect(result.recoveryActions.contains {
@@ -57,7 +58,7 @@ struct ReferenceParserTests {
 
     @Test func expressionRecoveryConsumesGarbageAndKeepsFollowingFactor() {
         let source = "var x; x := @ 1."
-        let result = PL0Frontend().parse(SourceSnapshot(version: 1, text: source))
+        let result = PL0ReferenceFrontend().parse(SourceSnapshot(version: 1, text: source))
 
         #expect(result.root.outline().contains("RecoveredFactor"))
         #expect(result.root.outline().contains("Number"))
@@ -71,7 +72,7 @@ struct ReferenceParserTests {
         let lexed = PL0Lexer().tokenize(snapshot)
         let direct = ReferencePL0Parser().parse(
             ParserInput(tokens: lexed.tokens, lexicalDiagnostics: lexed.diagnostics))
-        let frontend = PL0Frontend().parse(snapshot)
+        let frontend = PL0ReferenceFrontend().parse(snapshot)
 
         #expect(direct.root == frontend.root)
         #expect(direct.syntaxTree == frontend.syntaxTree)
@@ -94,7 +95,7 @@ struct ReferenceParserTests {
         let fragments = ["@", "begin", "const", "(", ")", ";", "if then", "/*", "123", ":="]
         for first in fragments {
             for second in fragments {
-                let result = PL0Frontend().parse(SourceSnapshot(
+                let result = PL0ReferenceFrontend().parse(SourceSnapshot(
                     version: 1, text: first + " " + second))
                 #expect(result.root.kind == "Program")
                 #expect(result.recoveryActions.count <= result.tokens.count * 4 + 4)

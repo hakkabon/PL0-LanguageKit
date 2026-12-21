@@ -1,3 +1,5 @@
+> Follow-up: the [production switchover](GrammarLLProduction.md) supersedes the internal-only status below. The former selection now aliases the ordinary provider; this document records the preceding adoption trial.
+
 # Provider-facing grammar LL adoption trial
 
 The grammar-driven LL candidate can now drive the **existing PL/0 provider**

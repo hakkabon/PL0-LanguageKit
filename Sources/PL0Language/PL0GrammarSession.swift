@@ -1,18 +1,17 @@
 import LL_Parsing
-import PL0Language
 
-/// Experimental per-document session. Lexing remains owned by the caller's
+/// Per-document grammar parser and dependency-checked semantic session. Lexing remains owned by the caller's
 /// prepared source contract; no reference parser contributes syntax or bindings.
 /// The shared LL session owns native reuse, and the existing semantic analyzer
 /// owns dependency-checked binding reuse. Projection still builds canonical CST
 /// values; this makes no persistent-node-identity or constant-time edit claim.
-public struct PL0GrammarCSTSession {
-    private let trial: PL0GrammarCSTTrial
+public struct PL0GrammarSession {
+    private let parser: PL0GrammarParser
     private var parserSession = LLParseSession()
     private var semantics = PL0IncrementalSemanticAnalyzer()
 
     public init(languageKit: PL0LanguageKit = .bundled) {
-        trial = PL0GrammarCSTTrial(languageKit: languageKit)
+        parser = PL0GrammarParser(languageKit: languageKit)
     }
 
     public mutating func reset() {
@@ -20,11 +19,11 @@ public struct PL0GrammarCSTSession {
         semantics.reset()
     }
 
-    public mutating func analyze(_ prepared: PL0PreparedFrontend) throws -> PL0GrammarCSTSessionResult {
+    public mutating func analyze(_ prepared: PL0PreparedFrontend) throws -> PL0GrammarSessionResult {
         do {
-            let evidence = try trial.parseRecovering(prepared, session: &parserSession)
+            let evidence = try parser.parseRecovering(prepared, session: &parserSession)
             guard let parsed = evidence.parse else {
-                // The trial already builds fresh semantics for supported partial
+                // The parser already builds fresh semantics for supported partial
                 // syntax. Reuse that result, avoid a second binding pass, and
                 // conservatively clear the semantic cache at this boundary.
                 semantics.reset()
@@ -40,8 +39,8 @@ public struct PL0GrammarCSTSession {
     }
 }
 
-public struct PL0GrammarCSTSessionResult {
-    public let evidence: PL0GrammarRecoveryTrialResult
+public struct PL0GrammarSessionResult {
+    public let evidence: PL0GrammarRecoveryResult
     /// Complete repaired or supported partial analysis, always retaining syntax
     /// diagnostics. Its presence never authorizes compilation of erroneous input.
     public let analysis: PL0Analysis?

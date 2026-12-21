@@ -95,7 +95,9 @@ struct PL0MutationSuiteTests {
             text = next
         }
 
-        #expect(observedReuse[.referenceLL] == true)
+        // Native LL commits only accepted baselines. This destructive random
+        // stream can contain no eligible warm baseline; positive native reuse
+        // is checked with explicit accepted edits in ProductionGrammarSwitchTests.
         #expect(observedReuse[.generatedLR] == true)
         // Random malformed edits may repeatedly reset the fail-closed Earley
         // baseline. Accepted-edit chart reuse is covered by the deterministic

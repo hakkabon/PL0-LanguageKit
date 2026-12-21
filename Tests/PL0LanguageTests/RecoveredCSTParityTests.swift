@@ -45,7 +45,7 @@ struct RecoveredCSTParityTests {
 
     @Test(arguments: matchingSources)
     func recoveredSyntaxAndBindingsMatchReference(_ text: String) throws {
-        let frontend = PL0Frontend()
+        let frontend = PL0ReferenceFrontend()
         let prepared = frontend.prepare(IncrementalParsing.SourceSnapshot(text: text, revision: .init(31)))
         let reference = frontend.parse(prepared)
         let evidence = try PL0GrammarCSTTrial().parseRecovering(prepared)
@@ -78,7 +78,7 @@ struct RecoveredCSTParityTests {
 
     @Test(arguments: continuations)
     func fixedContinuationRepairRetainsTheFollowingStatement(_ example: ContinuationCase) throws {
-        let prepared = PL0Frontend().prepare(IncrementalParsing.SourceSnapshot(text: example.source, revision: .init(38)))
+        let prepared = PL0ReferenceFrontend().prepare(IncrementalParsing.SourceSnapshot(text: example.source, revision: .init(38)))
         let evidence = try PL0GrammarCSTTrial().parseRecovering(prepared)
         let candidate = try #require(evidence.parse)
         #expect(candidate.recoveryActions == [.insert(kind: example.kind, at: example.offset)])
@@ -110,7 +110,7 @@ struct RecoveredCSTParityTests {
 
     @Test(arguments: GrammarCSTTrialTests.validSources)
     func acceptedInputUsesTheSameProjectionInRecoveryMode(_ text: String) throws {
-        let prepared = PL0Frontend().prepare(IncrementalParsing.SourceSnapshot(text: text, revision: .init(32)))
+        let prepared = PL0ReferenceFrontend().prepare(IncrementalParsing.SourceSnapshot(text: text, revision: .init(32)))
         let trial = PL0GrammarCSTTrial()
         let strict = try trial.parse(prepared)
         let candidate = try #require(trial.parseRecovering(prepared).parse)
@@ -121,7 +121,7 @@ struct RecoveredCSTParityTests {
 
     @Test(arguments: ["var ; .", "call .", "const a = ; ."])
     func insertedSemanticTerminalsHaveNoAuthoredBinding(_ text: String) throws {
-        let prepared = PL0Frontend().prepare(IncrementalParsing.SourceSnapshot(text: text, revision: .init(33)))
+        let prepared = PL0ReferenceFrontend().prepare(IncrementalParsing.SourceSnapshot(text: text, revision: .init(33)))
         let candidate = try #require(PL0GrammarCSTTrial().parseRecovering(prepared).parse)
         let missing = candidate.syntaxTree.terminals.filter { $0.disposition == .missing }
         #expect(!missing.isEmpty)
@@ -136,7 +136,7 @@ struct RecoveredCSTParityTests {
 
     @Test(arguments: ["", "var", "call", "const a =", "var x; x:=", "var x; x:=1 +"])
     func partialRecoveryNeverProducesAnAnalysisInput(_ text: String) throws {
-        let prepared = PL0Frontend().prepare(IncrementalParsing.SourceSnapshot(text: text, revision: .init(34)))
+        let prepared = PL0ReferenceFrontend().prepare(IncrementalParsing.SourceSnapshot(text: text, revision: .init(34)))
         let evidence = try PL0GrammarCSTTrial().parseRecovering(prepared)
         #expect(evidence.validatedTree == nil)
         #expect(evidence.parse == nil)
@@ -149,11 +149,11 @@ struct RecoveredCSTParityTests {
         var different = 0
         var exceptionalSources: Set<String> = []
         for source in PL0ConformanceCorpus.mutationSeeds {
-            let original = PL0Frontend().prepare(IncrementalParsing.SourceSnapshot(text: source))
+            let original = PL0ReferenceFrontend().prepare(IncrementalParsing.SourceSnapshot(text: source))
             for token in original.lexed.tokens where token.kind != .endOfFile {
                 let text = (source as NSString).replacingCharacters(in:
                     NSRange(location: token.range.location, length: token.range.length), with: "")
-                let frontend = PL0Frontend()
+                let frontend = PL0ReferenceFrontend()
                 let prepared = frontend.prepare(IncrementalParsing.SourceSnapshot(text: text, revision: .init(36)))
                 let reference = frontend.parse(prepared)
                 let evidence = try PL0GrammarCSTTrial().parseRecovering(prepared)
@@ -197,7 +197,7 @@ struct RecoveredCSTParityTests {
     }
 
     @Test func recoveredExperimentBundlePreservesNativeEvidence() throws {
-        let frontend = PL0Frontend()
+        let frontend = PL0ReferenceFrontend()
         let prepared = frontend.prepare(IncrementalParsing.SourceSnapshot(text: "var x x:=1.", revision: .init(37)))
         let reference = frontend.parse(prepared)
         let candidate = try #require(PL0GrammarCSTTrial().parseRecovering(prepared).parse)
@@ -206,7 +206,7 @@ struct RecoveredCSTParityTests {
         #expect(actual.status == .recovered)
         #expect(!actual.execution.usedFallback)
         #expect(actual.execution.requested == actual.execution.effective)
-        #expect(actual.execution.effective.implementation == "LL-Parsing.LLParser + PL0-LanguageKit.PL0Experiments")
+        #expect(actual.execution.effective.implementation == "LL-Parsing.LLParser + PL0-LanguageKit.PL0Language")
         #expect(!actual.reuse.incremental && actual.reuse.measurements.allSatisfy { $0.reused == 0 })
         #expect(actual.syntaxFingerprint == expected.syntaxFingerprint)
         #expect(actual.recovery.edits.count == 1)
@@ -218,8 +218,8 @@ struct RecoveredCSTParityTests {
 
     @Test func differentRepairsRemainVisibleRatherThanClaimingExactParity() throws {
         let text = "var x; begin x:=1."
-        let prepared = PL0Frontend().prepare(IncrementalParsing.SourceSnapshot(text: text, revision: .init(35)))
-        let reference = PL0Frontend().parse(prepared)
+        let prepared = PL0ReferenceFrontend().prepare(IncrementalParsing.SourceSnapshot(text: text, revision: .init(35)))
+        let reference = PL0ReferenceFrontend().parse(prepared)
         let candidate = try #require(PL0GrammarCSTTrial().parseRecovering(prepared).parse)
         #expect(candidate.recoveryActions != reference.recoveryActions)
         #expect(candidate.recoveryActions.count == 1)

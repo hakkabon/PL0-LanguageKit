@@ -48,10 +48,7 @@ public struct PL0Compiler: Sendable {
     }
 
     public func analyze(_ prepared: PL0PreparedFrontend) -> PL0Analysis {
-        let parsed = frontend.parse(prepared)
-        return PL0Analysis(
-            prepared: prepared, parse: parsed,
-            semantics: PL0SemanticAnalyzer().analyze(prepared, parse: parsed))
+        frontend.analyze(prepared)
     }
 
     public func compile(_ analysis: PL0Analysis) throws -> PL0Program {
@@ -68,7 +65,7 @@ public struct PL0Compiler: Sendable {
             analysis.prepared.grammarFingerprint)
         try frontend.languageKit.artifact.requireFingerprint(
             analysis.semantics.grammarFingerprint)
-        guard analysis.parse.diagnostics.isEmpty else {
+        guard analysis.parse.syntaxAvailability == .complete, analysis.parse.diagnostics.isEmpty else {
             throw PL0CompilationError.syntax(analysis.parse.diagnostics)
         }
         if let diagnostic = analysis.semantics.diagnostics.first {

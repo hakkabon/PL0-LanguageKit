@@ -20,7 +20,7 @@ and the command returns a failure status after generating the report if any
 case failed or crashed. Each pair uses three warmups and 21 measured samples, alternating which
 engine runs first. Complete JSON records are written atomically outside timing;
 console logs are transient. The baseline below is retained in `Release/LLResponsiveness`. The current script
-defaults to `Release/LLResponsiveness/AfterLazyTrace` to preserve that
+defaults to `Release/LLResponsiveness/AfterProductionSwitch` to preserve that
 evidence; an optional first argument selects another directory.
 
 - [Summary table](../Release/LLResponsiveness/summary.md)

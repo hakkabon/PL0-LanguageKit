@@ -68,9 +68,10 @@ import Testing
         #expect(result.semantics.declaration(referencedAt: rootWrite)?.id == outer?.id)
     }
 
-    @Test func trailingTriviaRemainsInsideTheRecoveredScope() {
-        let source = "var x; begin x :=   "
+    @Test func triviaBeforeAnAuthoredBoundaryRemainsInsideThePartialScope() {
+        let source = "var x; begin x :=   end."
         let result = analyze(source)
-        #expect(result.semantics.visibleSymbols(at: source.utf16.count).contains { $0.name == "x" })
+        #expect(result.parse.syntaxAvailability == .partial)
+        #expect(result.semantics.visibleSymbols(at: (source as NSString).range(of: "end").location).contains { $0.name == "x" })
     }
 }

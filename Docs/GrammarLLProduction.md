@@ -1,0 +1,133 @@
+# Grammar-driven LL production switchover
+
+PL0Language now obtains canonical editing syntax from **Grammar + LL-Parsing**.
+The frontend, document session, provider, formatter and compiler consume that
+path. Selecting LR or Earley adds a native algorithm artifact; canonical syntax,
+recovery and semantic bindings still come from the LL grammar. No reference
+recognizer or reference region cache is linked by PL0Language itself.
+
+## Where to find the implementation
+
+| Concern | Owner / file |
+|---|---|
+| Source snapshots, tokenizer ownership, document result cache | PL0Parser.swift |
+| One canonical session and optional inspector engine | PL0ParserState.swift |
+| LL configuration, strict parsing, repair validation, result availability | PL0GrammarParser.swift |
+| Native LL memo and dependency-checked semantic cache | PL0GrammarSession.swift |
+| Grammar roles → existing PL/0 semantic/compiler CST roles | PL0SyntaxProjection.swift |
+| Conservative eligibility for authored partial syntax | PL0PartialSyntax.swift |
+| Native repairs/diagnostics → PL/0 source coordinates | PL0RecoveryProjection.swift |
+| Independent reference parser and old region-cache characterization | PL0Experiments/PL0Reference*.swift |
+
+Recognition and recovery algorithms remain shared. PL/0 owns its grammar roles,
+semantic meaning and projection; it does not gain another scanner or recovery
+algorithm. The public frontend's analysis result and the document session retain
+one semantic index per analysis. Compiler analysis consumes that result instead
+of binding its tree again. Partial analysis retains its established fresh semantic
+fallback and clears the dependency cache.
+
+The old experiment names (`PL0GrammarCSTTrial`, `PL0GrammarCSTSession`, etc.) are
+compatibility aliases to the production runtime. They do not hold a duplicate
+implementation. Reference comparisons explicitly import PL0Experiments and use
+`PL0ReferenceFrontend`; differential tests must never silently compare production
+with itself.
+
+## Compatibility and service availability
+
+`ParserEngine.grammarLL` is the canonical choice. The legacy source spelling
+`.referenceLL` aliases it so current initializer calls still compile; it does not select the
+oracle. Its raw display value is now `Grammar LL`. Exhaustive switches must use
+`.grammarLL`, and persisted old raw values need migration. The reference recognizer
+`ReferencePL0Parser` moved from PL0Language to PL0Experiments. Consumers importing
+that oracle must update their module import. This is a minor-version migration
+for the pre-1.0 kit, not a silent patch release.
+
+The historical nonthrowing ParseResult/PL0Analysis APIs remain total. Their new
+`syntaxAvailability` distinguishes:
+
+- `complete`: a complete derivation, possibly repaired. Error diagnostics still
+  prohibit compilation and formatting.
+- `partial`: supported, source-proven holes. Navigation uses authored facts;
+  syntax diagnostics and availability prohibit compilation and formatting.
+- `diagnosticsOnly`: a source-retaining Program/UnavailableSyntax envelope, not
+  a recognized derivation. It has current diagnostics and lexical tokens, no
+  guessed declarations/scopes/references, and no unvalidated quick fixes.
+
+The provider exposes diagnostics-only lexical highlighting through the same token
+projection/semantic-token encoder. Semantic commands are unavailable instead of
+using an older revision. Unexpected projection errors are converted to explicit
+current-source diagnostics by the legacy nonthrowing boundary; the strict parser
+API continues to throw. Errors never trigger a reference fallback.
+
+All 11 named abstentions in the [acceptance corpus](RecoveryAcceptanceCorpus.md)
+remain conservative. This is not complete malformed-language coverage: an
+unfinished RHS at EOF without an authored closing boundary can also temporarily
+withhold semantic services. Restoring authored syntax restores services. No
+missing name, value, relational operator or scope is guessed to maintain an
+appearance of uninterrupted navigation.
+
+Quick-fix replacement spellings now come from the existing grammar's finite
+lexical rules. Identifier/number classes remain non-insertable. The context-free
+host hook conservatively surrounds inserted word literals with whitespace so
+`end`, `then` and `do` cannot merge neighboring tokens. Repair replay and provider
+round-trip tests still validate repairs independently.
+
+## Reuse and experiment evidence
+
+LL-Parsing reuses accepted grammar rules; PL/0 still materializes canonical role
+nodes. `reusedNodeCount` is zero, while native token reuse and semantic dependency
+reuse remain separately measurable. Recovered revisions never seed the next
+native memo. Old node-identity/recovered-region replay tests remain on the
+experiment-only oracle, and production tests require native reuse after known
+accepted edits. Random malformed streams still require warm/fresh equality;
+they cannot be required to hit an accepted native cache they never establish.
+
+The product campaign protocol is now v3: its canonical LL gate requires native
+**token** reuse instead of claiming projected syntax-node identity reuse. Fresh
+correctness, fallback and other engine gates remain enforced. Experiment metadata
+identifies the actual grammar implementation; diagnostics-only runs export
+rejection with no syntax fingerprint rather than fingerprinting an envelope as
+recognized syntax. Historical benchmark data remains unchanged; the measurement
+script's new default is AfterProductionSwitch and hashes the promoted runtime
+and relocated oracle.
+
+## Verification and release boundary
+
+Validation passed: **227 PL/0 release tests**, **419 ModEdit tests** in an
+isolated checkout using the candidate packages, and the optimized PL/0 stdio
+workflow (recovery, definitions, references, applied rename and shutdown).
+ModEdit compiled its app and experiment CLI against the new kit. The consumer
+fixture changes retain all missing/skipped-marker assertions using lexically
+valid syntax errors; lexical failures no longer imply actionable parser repairs.
+
+
+```sh
+swift test -c release
+python3 scripts/lsp-smoke.py .build/release/pl0-language-server
+```
+
+The service acceptance corpus, independent valid/recovered CST and semantic
+comparisons, bytecode comparisons, mutation campaigns, provider commands and
+finite-repair round trips remain permanent regressions. An isolated ModEdit copy
+can test the candidate through temporary path dependencies without modifying the
+working checkout's pins.
+
+Release order: publish LL-Parsing **0.5.5** with the current native-recovery APIs
+and trace fix, then PL0-LanguageKit **0.19.0**, then update ModEdit's public pin.
+The kit now requires LL >= 0.5.5 to reject older packages lacking the production
+API. Until that tag exists, development uses the existing LL checkout override;
+this is not a claim that public-only resolution already succeeds. This increment
+publishes no package, creates no public tag and changes no ModEdit dependency pin.
+The small ModEdit inspector-label update stays uncommitted and unpushed.
+
+This removes duplicate **production recognition**, not all PL/0 compatibility
+projection. Role projection and conservative partial-service checks remain real
+maintenance costs. Moving tested code between products is not a claim of a large
+net source reduction; the benefit is one production grammar/recovery path and an
+independent optional oracle.
+
+Source accounting against the pre-switch checkpoint: all kit `Sources/**/*.swift`
+files grew from **5,713 to 5,856 lines** (including comments), a net 143 lines.
+Production receives the tested grammar projection/partial-service code, while
+experiments lose those implementations and retain a smaller oracle harness.
+This is a semantic ownership simplification, not a net line-count reduction.

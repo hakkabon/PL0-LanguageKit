@@ -17,7 +17,7 @@ struct PartialAssignmentAnalysisTests {
 
     @Test(arguments: sources)
     func missingRHSRetainsSourceSyntaxAndExistingSemanticServices(_ source: String) throws {
-        let frontend = PL0Frontend()
+        let frontend = PL0ReferenceFrontend()
         let prepared = frontend.prepare(IncrementalParsing.SourceSnapshot(text: source, revision: .init(50)))
         let evidence = try PL0GrammarCSTTrial().parseRecovering(prepared)
         #expect(!evidence.complete && evidence.validatedTree == nil && evidence.parse == nil)
@@ -68,7 +68,7 @@ struct PartialAssignmentAnalysisTests {
 
     @Test(arguments: operands)
     func missingOperandsRetainAuthoredExpressionAndFollowingServices(_ example: OperandCase) throws {
-        let prepared = PL0Frontend().prepare(IncrementalParsing.SourceSnapshot(text: example.source, revision: .init(60)))
+        let prepared = PL0ReferenceFrontend().prepare(IncrementalParsing.SourceSnapshot(text: example.source, revision: .init(60)))
         let evidence = try PL0GrammarCSTTrial().parseRecovering(prepared)
         #expect(!evidence.complete && evidence.parse == nil && evidence.validatedTree == nil)
         let analysis = try #require(evidence.partialAnalysis)
@@ -94,7 +94,7 @@ struct PartialAssignmentAnalysisTests {
 
     @Test func loopReferencesStillResolveToTheAuthoredDeclaration() throws {
         let source = Self.sources[0]
-        let prepared = PL0Frontend().prepare(IncrementalParsing.SourceSnapshot(text: source, revision: .init(51)))
+        let prepared = PL0ReferenceFrontend().prepare(IncrementalParsing.SourceSnapshot(text: source, revision: .init(51)))
         let analysis = try #require(PL0GrammarCSTTrial().parseRecovering(prepared).partialAnalysis)
         #expect(analysis.semantics.symbols.map(\.name) == ["x"])
         #expect(analysis.semantics.references.count == 4)
@@ -112,14 +112,14 @@ struct PartialAssignmentAnalysisTests {
                      "var x; begin while < do x:=1 end.",
                      "var x; begin x:=x**2 end.", "var x; begin x:=x 1 end."])
     func unsupportedHolesAndIndependentRepairsRemainOutsidePartialAdoption(_ source: String) throws {
-        let prepared = PL0Frontend().prepare(IncrementalParsing.SourceSnapshot(text: source, revision: .init(52)))
+        let prepared = PL0ReferenceFrontend().prepare(IncrementalParsing.SourceSnapshot(text: source, revision: .init(52)))
         let evidence = try PL0GrammarCSTTrial().parseRecovering(prepared)
         #expect(evidence.partialAnalysis == nil)
     }
 
     @Test func ordinaryValidAndRepairedInputsKeepTheirCompleteContract() throws {
         for source in ["var x; x:=1.", "var x; x:=1", "var x x:=1."] {
-            let prepared = PL0Frontend().prepare(IncrementalParsing.SourceSnapshot(text: source, revision: .init(53)))
+            let prepared = PL0ReferenceFrontend().prepare(IncrementalParsing.SourceSnapshot(text: source, revision: .init(53)))
             let evidence = try PL0GrammarCSTTrial().parseRecovering(prepared)
             #expect(evidence.complete && evidence.parse != nil && evidence.validatedTree != nil)
             #expect(evidence.partialAnalysis == nil)
@@ -129,7 +129,7 @@ struct PartialAssignmentAnalysisTests {
     @Test func repeatedEditsDoNotCarryPartialBindingsIntoTheNextRevision() throws {
         let trial = PL0GrammarCSTTrial()
         for (index, source) in [Self.sources[0], Self.sources[0].replacingOccurrences(of: ":= ;", with: ":= 0;"), Self.sources[0]].enumerated() {
-            let prepared = PL0Frontend().prepare(IncrementalParsing.SourceSnapshot(text: source, revision: .init(UInt64(54 + index))))
+            let prepared = PL0ReferenceFrontend().prepare(IncrementalParsing.SourceSnapshot(text: source, revision: .init(UInt64(54 + index))))
             let evidence = try trial.parseRecovering(prepared)
             if index == 1 {
                 #expect(evidence.complete && evidence.partialAnalysis == nil)
@@ -151,7 +151,7 @@ func assertPartialSemanticServices(_ prepared: PL0PreparedFrontend, analysis: PL
     let tokens = prepared.lexed.tokens.filter { $0.kind != .endOfFile }
     // The semantic implementation is unchanged. Scope/binding facts and
     // navigation after the hole must agree with independent reference syntax.
-    let reference = PL0SemanticAnalyzer().analyze(prepared, parse: PL0Frontend().parse(prepared))
+    let reference = PL0SemanticAnalyzer().analyze(prepared, parse: PL0ReferenceFrontend().parse(prepared))
     #expect(analysis.semantics.symbols == reference.symbols)
     #expect(analysis.semantics.references == reference.references)
     #expect(analysis.semantics.scopes == reference.scopes)
