@@ -144,7 +144,7 @@ struct GrammarProviderTrialTests {
         let diagnosed = try await provider.analyze(snapshot, change: nil)
         let repair = try #require(diagnosed.recoveryEdits.first)
         #expect(diagnosed.recoveryEdits.count == 1 && !diagnosed.diagnostics.isEmpty)
-        #expect(repair.action == .insert(terminal: "'semicolon'", atUTF16Offset: 6))
+        #expect(repair.action == .replace(terminal: "'semicolon'", range: .init(location: 6, length: 0), with: ";"))
         let replacement = try #require(PL0Provider.recoveryReplacement(for: repair.action))
         let change = try IncrementalParsing.SourceEdit(baseRevision: snapshot.revision,
             range: repair.range, replacement: replacement).applying(to: snapshot)

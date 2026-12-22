@@ -26,8 +26,9 @@ public struct PL0Provider: LanguageToolingProvider {
     ) -> any LanguageToolingSession {
         PL0ProviderSession(documentURI: documentURI)
     }
-    /// Shared with editor quick fixes. Categories such as identifier/number are
-    /// never inserted as if they were literal source spellings.
+    /// Compatibility for older terminal-only repairs. Current providers publish
+    /// concrete replacements from the active kit; editor/LSP consumers pass those
+    /// through unchanged. Categories never acquire invented source spellings.
     public static func recoveryReplacement(for action: LanguageProviderRecoveryAction) -> String? {
         switch action {
         case .insert(let terminal, _):
@@ -39,6 +40,7 @@ public struct PL0Provider: LanguageToolingProvider {
             // beside an identifier or number never merges authored tokens.
             return spelling.allSatisfy { $0.isLetter } ? " \(spelling) " : spelling
         case .delete: return ""
+        case .replace(_, _, let replacement): return replacement
         default: return nil
         }
     }
@@ -138,22 +140,9 @@ public actor PL0ProviderSession: LanguageToolingSession {
             artifact: artifactIdentity,
             tokens: tokens,
             diagnostics: diagnostics,
-            recoveryEdits: (hasSemantics ? parse.recovery.events : []).map { event in
-                let action: LanguageProviderRecoveryAction
-                switch event.action {
-                case .insert(let kind, let offset):
-                    action = .insert(
-                        terminal: kind.displayName, atUTF16Offset: offset)
-                case .delete(let token):
-                    action = .delete(
-                        terminal: token.kind.displayName, range: token.range)
-                }
-                return LanguageProviderRecoveryEdit(
-                    action: action,
-                    expected: event.expected.map(\.displayName),
-                    cost: event.cost,
-                    diagnosticID: event.diagnosticIDs.first)
-            },
+            recoveryEdits: hasSemantics ? PL0RecoveryProjection.providerEdits(
+                parse.recovery.events, source: prepared.sourceSnapshot.text,
+                languageKit: languageKit) : [],
             operations: operations)
     }
 

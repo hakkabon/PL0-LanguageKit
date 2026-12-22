@@ -223,6 +223,37 @@ identity, and existing hot-reload isolation, recovery, semantic reuse and compil
 campaigns remain green. The optimized stdio workflow also passes. Runtime source
 line count is unchanged; no shared packages, dependencies or ModEdit files change.
 
+## Concrete provider recovery edits
+
+Native recovery actions remain parser-owned. At the provider boundary,
+`PL0RecoveryProjection.providerEdits` resolves finite literal spellings from the
+session's active grammar and emits zero-width `.replace` insertions. Source
+neighbors determine word separation; co-located word insertions are padded
+conservatively so missing nested ENDs cannot merge after whitespace. Event order,
+cost, expected terminals and diagnostic links are retained. Deletions keep their
+original source ranges. Invalid UTF-16 boundaries and nonliteral categories
+such as identifiers/numbers produce no actionable replacement.
+
+The existing `PL0Provider.recoveryReplacement` API passes concrete replacement
+text through for editor and LSP consumers; terminal-only legacy insertions keep
+their bundled-grammar behavior. Custom grammar repairs no longer use that legacy
+lookup. ModEdit already understands zero-width replacements in Problems and ghost
+annotations, and the existing LSP code-action path uses the same callback. No
+shared contract, dependency, parser policy or ModEdit source changes are needed.
+
+Validation: **245 release tests** pass. New regressions apply native insertion
+and deletion scripts and require clean fresh parsing; cover renamed THEN/END
+spellings through provider and versioned LSP code actions; reject category
+invention and invalid/split-surrogate ranges; and protect co-located EOF words
+and underscore/digit neighbors. Existing recovery acceptance, provider parity,
+compiler and reuse campaigns stay green. The rebuilt optimized stdio workflow
+passes recovery, definitions, references, applied rename and shutdown.
+
+The provider's inline mapping is replaced by one source-aware projection in the
+existing recovery file. Runtime sources grow **49 lines net** for spelling,
+spacing and strict range validation; no new production file or shared framework
+is introduced. ModEdit's working-tree diff is unchanged.
+
 ## Reuse and experiment evidence
 
 LL-Parsing reuses accepted grammar rules; PL/0 still materializes canonical role
