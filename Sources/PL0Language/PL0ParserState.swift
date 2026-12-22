@@ -35,32 +35,8 @@ struct PL0ParserState {
     }
 
     mutating func analyze(_ prepared: PL0PreparedFrontend) -> PL0Analysis {
-        let started = ContinuousClock.now
-        let parsed: ParseResult
-        var semantics: PL0SemanticModel?
-        do {
-            let result = try canonical.analyze(prepared)
-            if let value = result.analysis {
-                parsed = value.parse
-                semantics = value.semantics
-            } else {
-                parsed = PL0GrammarParser.unavailable(prepared, languageKit: languageKit,
-                    diagnostics: result.evidence.recovery.diagnostics.map {
-                        PL0RecoveryProjection.diagnostic($0, source: prepared.sourceSnapshot.text)
-                    }, nativeReuse: result.evidence.nativeReuse,
-                    nanoseconds: pl0ParsingNanoseconds(since: started))
-            }
-        } catch {
-            canonical.reset()
-            // Preserve the historical nonthrowing frontend with explicit current
-            // diagnostics-only syntax. Unexpected projection errors are not a
-            // reason to invoke the independent reference parser.
-            let diagnostics = prepared.lexed.diagnostics.isEmpty
-                ? [ParseDiagnostic(severity: .error, message: String(describing: error), range: .zero)]
-                : prepared.lexed.diagnostics
-            parsed = PL0GrammarParser.unavailable(prepared, languageKit: languageKit,
-                diagnostics: diagnostics, nanoseconds: pl0ParsingNanoseconds(since: started))
-        }
+        let analysis = canonical.completedAnalysis(prepared)
+        let parsed = analysis.parse
         let descriptor: ParserDescriptor
         let artifact: ParserAlgorithmArtifact?
         switch supplementary {
@@ -77,9 +53,9 @@ struct PL0ParserState {
             losslessTokens: parsed.losslessTokens, syntaxTree: parsed.syntaxTree,
             diagnostics: parsed.diagnostics, recovery: parsed.recovery, metrics: parsed.metrics,
             algorithmArtifact: artifact, syntaxAvailability: parsed.syntaxAvailability)
-        // Complete/partial runs already own their semantic index. Only an
-        // unavailable envelope needs the empty model supplied by the analyzer.
-        return PL0Analysis(prepared: prepared, parse: result,
-            semantics: semantics ?? PL0SemanticAnalyzer().analyze(prepared, parse: result))
+        // Supplementary inspection decorates the canonical parse, preserving
+        // the grammar session's existing semantic index for every availability.
+        return PL0Analysis(prepared: analysis.prepared, parse: result,
+            semantics: analysis.semantics)
     }
 }

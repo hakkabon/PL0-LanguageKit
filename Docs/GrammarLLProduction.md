@@ -136,6 +136,43 @@ identity, independent preparation/formatting, reset, and legacy edits after
 unrelated preparation. Runtime sources shrink by **33 lines net**. ModEdit and
 public dependency pins remain unchanged.
 
+## Grammar-session semantic ownership
+
+The internal recovery path now returns `PL0GrammarRecoverySyntax`: complete or
+supported partial parse products, native recovery evidence and source mapping.
+It does not bind names. `PL0GrammarSession` owns the analysis decision:
+
+- Complete syntax uses the existing dependency-checked semantic analyzer.
+- Supported partial syntax clears the dependency cache and binds once, freshly.
+- Unavailable syntax clears the dependency cache and produces one empty model.
+- Lexical, grammar and projection failures reset native and semantic state. The
+  production boundary returns current diagnostics-only analysis, while the
+  public experiment session retains its throwing behavior.
+
+`PL0ParserState` consumes that completed analysis and only decorates the parse
+with optional LR/Earley inspection artifacts. It never runs a semantic analyzer
+or creates a second semantic index.
+
+Public `parseRecovering` overloads retain their `partialAnalysis` convenience
+through a thin grammar-session adapter. Production execution bypasses that
+adapter; its evidence and completed result share the same partial analysis.
+Public session evidence still exposes `analysis == nil` for unavailable syntax,
+while the internal completed result remains total. Unsupported syntax does not
+become accepted or gain guessed declarations, repairs or executable code.
+
+Recovery evidence timing now measures syntax/recovery projection, excluding
+partial binding, just as complete binding is outside recovery timing. Aggregate
+operation timings remain distinct; this ownership change makes no speedup claim.
+
+Validation: **235 release tests** pass, including the existing acceptance,
+warm/fresh parity, compilation gates and engine campaigns. New regressions
+check every availability, both public recovery adapters, shared partial-result
+identity, and binding/native-cache reset after partial, lexical-failure and
+unfinished-EOF revisions. The optimized stdio recovery/navigation/rename workflow
+also passes. This change consolidates responsibility; compatibility adapters and
+explanatory comments add **41 runtime source lines net**, with no new shared
+abstraction, dependency or ModEdit changes.
+
 ## Reuse and experiment evidence
 
 LL-Parsing reuses accepted grammar rules; PL/0 still materializes canonical role
