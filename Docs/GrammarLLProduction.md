@@ -200,6 +200,29 @@ One mutable analyzer field and three branch-specific emission sites are removed;
 the runtime file grows three lines net, including four explanatory comment lines.
 There are no public API, dependency, shared-package or ModEdit changes.
 
+## Identity validated at compilation
+
+`PL0LanguageKit.compile` creates the shared `GrammarArtifactIdentity` once, after
+validating the grammar's typed bindings. The immutable artifact stores that
+identity; its existing `artifactID`, `revision` and `fingerprint` properties are
+read-only views of it. Identity lookup no longer hashes grammar source or uses
+`try!`, and compilation no longer calculates a second fingerprint independently.
+
+The identity format is unchanged: language `pl0`, notation `Workbench`, normal
+form `BNF`, the shared source fingerprint algorithm and empty provenance. Source
+spelling remains significant, including whitespace. Valid custom IDs and the
+full UInt64 revision range keep their existing values. Empty/whitespace-only IDs
+now throw the shared `ExperimentContractError.emptyField("grammar.artifactID")`
+during compilation. Existing grammar-error precedence and mismatch guards remain
+unchanged; this adds no parser, recovery, binding, cache or dependency policy.
+
+Validation: **241 release tests** pass, including exact shared-identity
+compatibility, custom IDs, revision boundaries, invalid-ID rejection and
+ID/revision/source mismatch guards. All three engine choices publish the stored
+identity, and existing hot-reload isolation, recovery, semantic reuse and compiler
+campaigns remain green. The optimized stdio workflow also passes. Runtime source
+line count is unchanged; no shared packages, dependencies or ModEdit files change.
+
 ## Reuse and experiment evidence
 
 LL-Parsing reuses accepted grammar rules; PL/0 still materializes canonical role

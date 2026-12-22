@@ -48,22 +48,18 @@ public struct PL0ProductionDefinition: Sendable, Equatable, Hashable, Identifiab
 }
 
 public struct PL0GrammarArtifact: Sendable, Equatable {
-    public let artifactID: String
-    public let revision: UInt64
+    /// Validated once at compilation. Metadata views cannot diverge from the
+    /// identity used by parser guards, hot reload and experiment interchange.
+    public let grammarIdentity: GrammarArtifactIdentity
+    public var artifactID: String { grammarIdentity.artifactID }
+    public var revision: UInt64 { grammarIdentity.revision }
     public let source: String
-    public let fingerprint: String
+    public var fingerprint: String { grammarIdentity.fingerprint }
     public let startSymbol: String
     public let tokenDefinitions: [PL0TokenDefinition]
     public let skipPatterns: [String]
     public let productions: [PL0ProductionDefinition]
     public let lexicalSpecification: LexicalSpecification
-
-    public var grammarIdentity: GrammarArtifactIdentity {
-        // Compilation has already validated these values.
-        try! .sourceArtifact(id: artifactID, languageID: "pl0",
-                             revision: revision, notation: "Workbench",
-                             source: source, normalForm: "BNF")
-    }
 
     public func requireFingerprint(_ fingerprint: String) throws {
         guard self.fingerprint == fingerprint else {
@@ -173,9 +169,13 @@ public struct PL0LanguageKit: Sendable, Equatable {
                 missing: missingNonterminals, unexpected: unexpectedNonterminals)
         }
 
+        // Use the shared identity contract for validation and fingerprinting.
+        // Invalid metadata must throw here, rather than trap on a later read.
+        let identity = try GrammarArtifactIdentity.sourceArtifact(
+            id: artifactID, languageID: "pl0", revision: revision,
+            notation: "Workbench", source: source, normalForm: "BNF")
         let artifact = PL0GrammarArtifact(
-            artifactID: artifactID, revision: revision, source: source,
-            fingerprint: StableFingerprint.fnv1a64(source),
+            grammarIdentity: identity, source: source,
             startSymbol: grammar.start.name, tokenDefinitions: definitions,
             skipPatterns: specification.triviaRules.map { $0.matcher.displaySource },
             productions: productions, lexicalSpecification: specification)
