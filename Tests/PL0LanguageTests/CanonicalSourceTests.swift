@@ -75,10 +75,12 @@ struct CanonicalSourceTests {
         let session = PL0LanguageSession()
         let first = IncrementalParsing.SourceSnapshot(text: "var x; x := 1.", revision: .init(1))
         let other = IncrementalParsing.SourceSnapshot(text: "var y; y := 2.", revision: .init(2))
-        _ = await session.analyze(first)
+        let completed = await session.analyze(first)
         _ = await session.prepared(for: other)
         let again = await session.analyze(first)
         #expect(again.prepared.sourceSnapshot == first)
+        // Same completed request, not a node-identity guarantee across edits.
+        #expect(again.parse.root.id == completed.parse.root.id)
         #expect(again.semantics.symbols.map(\.name) == ["x"])
     }
 

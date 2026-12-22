@@ -91,26 +91,21 @@ public struct PL0Frontend: Sendable {
     }
 
     public func parse(_ prepared: PL0PreparedFrontend) -> ParseResult {
-        precondition(prepared.grammarFingerprint == languageKit.artifact.fingerprint,
-                     "Prepared PL/0 input belongs to a different grammar artifact")
-        var state = PL0ParserState(engine: engine, languageKit: languageKit)
-        return parse(prepared, state: &state)
+        analyze(prepared).parse
     }
 
-    func parse(_ prepared: PL0PreparedFrontend, state: inout PL0ParserState) -> ParseResult {
+    /// Execute once and return the complete result, including its existing
+    /// semantic index. Parsing APIs are projections of this same execution.
+    public func analyze(_ prepared: PL0PreparedFrontend) -> PL0Analysis {
+        var state = PL0ParserState(engine: engine, languageKit: languageKit)
+        return analyze(prepared, state: &state)
+    }
+
+    func analyze(_ prepared: PL0PreparedFrontend, state: inout PL0ParserState) -> PL0Analysis {
         precondition(prepared.grammarFingerprint == languageKit.artifact.fingerprint
             && state.engine == engine && state.languageKit.artifact.grammarIdentity == languageKit.artifact.grammarIdentity,
             "Parser state and prepared input must belong to this frontend")
-        return state.parse(prepared)
-    }
-
-    /// Consume one canonical execution and its retained semantic index. Clients
-    /// needing bindings should not run another analyzer over the same tree.
-    public func analyze(_ prepared: PL0PreparedFrontend) -> PL0Analysis {
-        var state = PL0ParserState(engine: engine, languageKit: languageKit)
-        let parsed = parse(prepared, state: &state)
-        return state.analysis ?? PL0Analysis(prepared: prepared, parse: parsed,
-            semantics: PL0SemanticAnalyzer().analyze(prepared, parse: parsed))
+        return state.analyze(prepared)
     }
 
     private static func nanoseconds(_ duration: Duration) -> UInt64 {
@@ -120,17 +115,18 @@ public struct PL0Frontend: Sendable {
     }
 }
 
-/// Serializes incremental tokenizer state for one open document. The editor
-/// may cancel an awaiting UI task without racing the token cache itself.
+/// Owns one document's native caches and completed analysis. A completed
+/// operation can still contain syntax errors or diagnostics-only availability;
+/// retaining its result never certifies acceptance or enables compilation.
 public actor PL0LanguageSession {
     private var tokenizer: PL0IncrementalTokenizer
     private var parserState: PL0ParserState
     private let frontend: PL0Frontend
     public var languageKit: PL0LanguageKit { frontend.languageKit }
-    private var lastPrepared: PL0PreparedFrontend?
-    private var lastParse: ParseResult?
-    private var lastParseSnapshot: IncrementalParsing.SourceSnapshot?
-    private var lastAnalysis: PL0Analysis?
+    private var completedAnalysis: PL0Analysis?
+    // Preparation is useful before parsing (for example, engine comparisons).
+    // Keep its one-entry cache independent of the completed document result.
+    private var preparationCache: PL0PreparedFrontend?
 
     public init(engine: ParserEngine = .grammarLL,
                 languageKit: PL0LanguageKit = .bundled) {
@@ -140,14 +136,45 @@ public actor PL0LanguageSession {
     }
 
     public func parse(_ snapshot: SourceSnapshot) -> ParseResult {
-        parse(snapshot.canonical, change: validatedChange(for: snapshot))
+        analyze(snapshot).parse
+    }
+
+    public func parse(_ snapshot: IncrementalParsing.SourceSnapshot,
+                      change: IncrementalParsing.SourceChange? = nil) -> ParseResult {
+        analyze(snapshot, change: change).parse
+    }
+
+    public func analyze(_ snapshot: SourceSnapshot) -> PL0Analysis {
+        analyze(snapshot.canonical, change: validatedChange(for: snapshot))
+    }
+
+    public func analyze(
+        _ snapshot: IncrementalParsing.SourceSnapshot,
+        change: IncrementalParsing.SourceChange? = nil
+    ) -> PL0Analysis {
+        precondition(change == nil || change?.after == snapshot)
+        if let completedAnalysis, completedAnalysis.prepared.sourceSnapshot == snapshot {
+            return completedAnalysis
+        }
+        let start = ContinuousClock.now
+        let tokenized = tokenizer.tokenize(snapshot, change: change)
+        let lexingNanoseconds = pl0ParsingNanoseconds(since: start)
+        if !tokenized.metrics.incremental { parserState.reset() }
+        let prepared = PL0PreparedFrontend(
+            sourceSnapshot: snapshot, change: change, lexed: tokenized.lexed,
+            languageKit: languageKit, lexingNanoseconds: lexingNanoseconds,
+            lexMetrics: tokenized.metrics)
+        let analysis = frontend.analyze(prepared, state: &parserState)
+        completedAnalysis = analysis
+        preparationCache = nil // The completed value now owns this lexical input.
+        return analysis
     }
 
     /// Legacy hints contain no replacement text. Reconstruct a transition only
-    /// when applying it to the retained source proves the complete new snapshot.
-    /// Stale, inconsistent or surrogate-splitting hints safely become full scans.
+    /// when applying it to the completed source proves the entire new snapshot.
+    /// Unrelated preparation must never change this edit-validation baseline.
     private func validatedChange(for snapshot: SourceSnapshot) -> IncrementalParsing.SourceChange? {
-        guard let before = lastParseSnapshot, let hint = snapshot.edit,
+        guard let before = completedAnalysis?.prepared.sourceSnapshot, let hint = snapshot.edit,
               hint.baseVersion == nil || hint.baseVersion == before.revision.rawValue,
               hint.replacedRange.location >= 0, hint.replacedRange.length >= 0,
               hint.replacedRange.location <= before.utf16Count,
@@ -163,43 +190,6 @@ public actor PL0LanguageSession {
         return change
     }
 
-    public func parse(_ snapshot: IncrementalParsing.SourceSnapshot,
-                      change: IncrementalParsing.SourceChange? = nil) -> ParseResult {
-        precondition(change == nil || change?.after == snapshot)
-        if lastParseSnapshot == snapshot, lastPrepared?.sourceSnapshot == snapshot, let lastParse { return lastParse }
-        let clock = ContinuousClock()
-        let start = clock.now
-        let tokenized = tokenizer.tokenize(snapshot, change: change)
-        return accept(tokenized, snapshot: snapshot, change: change, startedAt: start, clock: clock)
-    }
-
-    private func accept(
-        _ tokenized: IncrementalLexResult,
-        snapshot: IncrementalParsing.SourceSnapshot,
-        change: IncrementalParsing.SourceChange?,
-        startedAt start: ContinuousClock.Instant,
-        clock: ContinuousClock
-    ) -> ParseResult {
-        let duration = start.duration(to: clock.now)
-        let parts = duration.components
-        let nanoseconds = UInt64(max(0, parts.seconds)) &* 1_000_000_000
-            &+ UInt64(max(0, parts.attoseconds) / 1_000_000_000)
-        if !tokenized.metrics.incremental {
-            parserState.reset()
-        }
-        let prepared = PL0PreparedFrontend(
-            sourceSnapshot: snapshot, change: change, lexed: tokenized.lexed,
-            languageKit: frontend.languageKit,
-            lexingNanoseconds: nanoseconds, lexMetrics: tokenized.metrics)
-        lastPrepared = prepared
-        let result = frontend.parse(prepared, state: &parserState)
-        lastParse = result
-        lastParseSnapshot = snapshot
-        lastAnalysis = parserState.analysis ?? PL0Analysis(prepared: prepared, parse: result,
-            semantics: PL0SemanticAnalyzer().analyze(prepared, parse: result))
-        return result
-    }
-
     public func format(_ snapshot: SourceSnapshot,
                        indentationWidth: Int = 2) throws -> String {
         try format(snapshot.canonical, indentationWidth: indentationWidth)
@@ -207,60 +197,37 @@ public actor PL0LanguageSession {
 
     public func format(_ snapshot: IncrementalParsing.SourceSnapshot,
                        indentationWidth: Int = 2) throws -> String {
-        try PL0Formatter(indentationWidth: indentationWidth, frontend: frontend)
-            .format(prepared(for: snapshot))
-    }
-
-    public func analyze(_ snapshot: SourceSnapshot) -> PL0Analysis {
-        _ = parse(snapshot)
-        return analysis(for: snapshot.canonical)
-    }
-
-    public func analyze(
-        _ snapshot: IncrementalParsing.SourceSnapshot,
-        change: IncrementalParsing.SourceChange? = nil
-    ) -> PL0Analysis {
-        _ = parse(snapshot, change: change)
-        return analysis(for: snapshot)
+        let formatter = PL0Formatter(indentationWidth: indentationWidth, frontend: frontend)
+        if let completedAnalysis, completedAnalysis.prepared.sourceSnapshot == snapshot {
+            // The writer still checks availability and syntax diagnostics. Reuse
+            // the current result even when it must reject formatting; no second
+            // parser/binder run is needed to establish the same error again.
+            return try formatter.format(validated: completedAnalysis.parse)
+        }
+        // Formatting other text does not advance the document's native caches.
+        return try formatter.format(prepared(for: snapshot))
     }
 
     public func reset() {
         tokenizer.reset()
         parserState.reset()
-        lastPrepared = nil
-        lastParse = nil
-        lastParseSnapshot = nil
-        lastAnalysis = nil
+        completedAnalysis = nil
+        preparationCache = nil
     }
 
-    /// Shares the retained lexical input with optional experiment clients.
+    /// Shares lexical input without executing syntax or binding work. Looking up
+    /// another snapshot cannot displace the last completed analysis.
     public func prepared(for snapshot: SourceSnapshot) -> PL0PreparedFrontend {
         prepared(for: snapshot.canonical)
     }
 
     public func prepared(for snapshot: IncrementalParsing.SourceSnapshot) -> PL0PreparedFrontend {
-        if let lastPrepared, lastPrepared.sourceSnapshot == snapshot { return lastPrepared }
+        if let completedAnalysis, completedAnalysis.prepared.sourceSnapshot == snapshot {
+            return completedAnalysis.prepared
+        }
+        if let preparationCache, preparationCache.sourceSnapshot == snapshot { return preparationCache }
         let prepared = frontend.prepare(snapshot)
-        lastPrepared = prepared
+        preparationCache = prepared
         return prepared
-    }
-
-    private func analysis(for snapshot: IncrementalParsing.SourceSnapshot) -> PL0Analysis {
-        if let lastAnalysis, lastAnalysis.prepared.sourceSnapshot == snapshot {
-            return lastAnalysis
-        }
-        let parsed: ParseResult
-        if let lastParse, lastParseSnapshot == snapshot,
-           lastPrepared?.sourceSnapshot == snapshot {
-            parsed = lastParse
-        } else {
-            parsed = parse(snapshot)
-        }
-        let prepared = prepared(for: snapshot)
-        let semantics = PL0SemanticAnalyzer().analyze(prepared, parse: parsed)
-        let analysis = PL0Analysis(prepared: prepared, parse: parsed,
-                                   semantics: semantics)
-        lastAnalysis = analysis
-        return analysis
     }
 }

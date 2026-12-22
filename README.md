@@ -58,6 +58,10 @@ analysis, so deleting the parallel adapter does not discard diagnostics.
 The provider now retains one `PL0Analysis`; source and service availability derive
 from it, without provider-specific outcome wrappers. See the
 [single analysis contract](Docs/GrammarLLProduction.md#one-provider-analysis-contract).
+Frontend and document-session execution now return the same completed analysis
+directly; parsing APIs project its syntax, and matching formatting requests reuse
+that validated result. A separate lexical-preparation cache remains independent.
+See [completed results](Docs/GrammarLLProduction.md#completed-frontend-and-document-results).
 
 Generated LR analysis consumes LR-Parsing's native resumable stack checkpoints
 and publishes engine-owned parser-state evidence. Earley consumes the native

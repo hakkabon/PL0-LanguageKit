@@ -7,7 +7,6 @@ struct ParserStateTests {
     @Test func grammarSessionsHaveNoSupplementaryRuntime() {
         let state = PL0ParserState(engine: .referenceLL, languageKit: .bundled)
         guard case .none = state.supplementary else { Issue.record("Unexpected supplementary engine"); return }
-        #expect(state.analysis == nil)
     }
 
     @Test(arguments: ParserEngine.allCases)
@@ -23,11 +22,11 @@ struct ParserStateTests {
             return PL0PreparedFrontend(snapshot: snapshot, lexed: lexed.lexed, languageKit: .bundled,
                 lexingNanoseconds: 0, lexMetrics: lexed.metrics)
         }
-        _ = frontend.parse(prepared(old, version: 1), state: &state)
+        _ = frontend.analyze(prepared(old, version: 1), state: &state).parse
         let offset = (old as NSString).range(of: "2").location
         let input = prepared(next, version: 2, edit: .init(baseVersion: 1,
             replacedRange: .init(location: offset, length: 1), replacementLength: 1))
-        let warm = frontend.parse(input, state: &state)
+        let warm = frontend.analyze(input, state: &state).parse
         let fresh = frontend.parse(input)
         #expect(warm.syntaxTree == fresh.syntaxTree)
         #expect(warm.diagnostics == fresh.diagnostics)
@@ -40,16 +39,15 @@ struct ParserStateTests {
         default: Issue.record("Wrong supplementary engine")
         }
         state.reset()
-        #expect(state.analysis == nil)
-        let reset = frontend.parse(input, state: &state)
+        let reset = frontend.analyze(input, state: &state).parse
         #expect(reset.syntaxTree == fresh.syntaxTree)
         #expect(reset.metrics.incrementalParsing.reusedNodeCount == 0)
         // A rejected Earley input legitimately reports fallback. Establish a
         // successful native baseline before testing that reset removes reuse.
         let valid = frontend.prepare(.init(version: 3, text: "var x; begin x := 1 end."))
-        _ = frontend.parse(valid, state: &state)
+        _ = frontend.analyze(valid, state: &state).parse
         state.reset()
-        let nativeReset = frontend.parse(valid, state: &state)
+        let nativeReset = frontend.analyze(valid, state: &state).parse
         switch nativeReset.algorithmArtifact {
         case .lr(let artifact):
             #expect(artifact.reusedTokenCount == 0)
@@ -66,9 +64,8 @@ struct ParserStateTests {
             source: PL0LanguageKit.bundled.artifact.source + "\n", revision: 2)
         let frontend = PL0Frontend(engine: engine, languageKit: changed)
         var state = PL0ParserState(engine: engine, languageKit: changed)
-        #expect(state.analysis == nil)
         let input = frontend.prepare(.init(version: 1, text: "var x; x := 1."))
-        let parsed = frontend.parse(input, state: &state)
+        let parsed = frontend.analyze(input, state: &state).parse
         #expect(parsed.grammarArtifact == changed.artifact.grammarIdentity)
         #expect(parsed.metrics.incrementalParsing.reusedNodeCount == 0)
         #expect(parsed.syntaxTree == frontend.parse(input).syntaxTree)

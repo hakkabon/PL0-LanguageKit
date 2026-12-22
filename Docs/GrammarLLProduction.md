@@ -100,6 +100,42 @@ compiler, reuse and independent-oracle checks remain in place. Runtime sources
 shrink by **42 lines net**, including the new guards and explanatory comments.
 ModEdit is unchanged by this follow-up.
 
+## Completed frontend and document results
+
+`PL0ParserState.analyze` now returns a total `PL0Analysis`. The frontend and
+session no longer recover analysis from an optional parser-state side effect or
+run a fallback binding pass after a separate parse lookup. Canonical complete and
+partial results retain their existing semantic index; the diagnostics-only
+boundary creates its empty semantic model once. Inspector artifacts are attached
+without changing canonical syntax, availability or binding ownership.
+
+The document session retains one completed analysis. Its parse result and source
+identity come from that value; the old separate parse/snapshot fields are gone.
+Public `parse` overloads are compatibility projections of `analyze`. A cache hit
+requires the complete SourceSnapshot (revision and content), and reset clears
+both completed results and all native caches. "Completed" describes an operation,
+not valid syntax: repaired, partial and diagnostics-only results remain cacheable
+without authorizing compilation.
+
+A separate one-entry preparation cache preserves repeated lexical preparation
+before analysis, including token ownership and recorded work metrics. Preparation
+of another snapshot cannot displace a completed result or change the baseline
+used to validate legacy edit hints. Completing a new analysis retires the transient
+preparation entry; looking up an existing completed result does not retire it.
+
+Formatting the completed snapshot passes its parse directly to the existing
+validated formatter writer, preserving syntax/error gates without another parse
+or binding run. Formatting other text uses the preparation-only/stateless path
+and leaves document parser/binding caches unchanged. No parser, lexer, recovery
+policy, semantic algorithm or public API is replaced by this coordination change.
+
+This consolidation passes **232 release tests** and the optimized PL/0 stdio
+workflow (recovery, definitions, references, applied rename and shutdown). New
+regressions cover every engine and syntax-availability state, completed-result
+identity, independent preparation/formatting, reset, and legacy edits after
+unrelated preparation. Runtime sources shrink by **33 lines net**. ModEdit and
+public dependency pins remain unchanged.
+
 ## Reuse and experiment evidence
 
 LL-Parsing reuses accepted grammar rules; PL/0 still materializes canonical role

@@ -13,7 +13,6 @@ struct PL0ParserState {
     let languageKit: PL0LanguageKit
     private var canonical: PL0GrammarSession
     private(set) var supplementary: Supplementary
-    private(set) var analysis: PL0Analysis?
 
     init(engine: ParserEngine, languageKit: PL0LanguageKit) {
         self.engine = engine
@@ -28,7 +27,6 @@ struct PL0ParserState {
 
     mutating func reset() {
         canonical.reset()
-        analysis = nil
         switch supplementary {
         case .none: break
         case .lr(var parser): parser.reset(); supplementary = .lr(parser)
@@ -36,7 +34,7 @@ struct PL0ParserState {
         }
     }
 
-    mutating func parse(_ prepared: PL0PreparedFrontend) -> ParseResult {
+    mutating func analyze(_ prepared: PL0PreparedFrontend) -> PL0Analysis {
         let started = ContinuousClock.now
         let parsed: ParseResult
         var semantics: PL0SemanticModel?
@@ -79,7 +77,9 @@ struct PL0ParserState {
             losslessTokens: parsed.losslessTokens, syntaxTree: parsed.syntaxTree,
             diagnostics: parsed.diagnostics, recovery: parsed.recovery, metrics: parsed.metrics,
             algorithmArtifact: artifact, syntaxAvailability: parsed.syntaxAvailability)
-        analysis = semantics.map { PL0Analysis(prepared: prepared, parse: result, semantics: $0) }
-        return result
+        // Complete/partial runs already own their semantic index. Only an
+        // unavailable envelope needs the empty model supplied by the analyzer.
+        return PL0Analysis(prepared: prepared, parse: result,
+            semantics: semantics ?? PL0SemanticAnalyzer().analyze(prepared, parse: result))
     }
 }
