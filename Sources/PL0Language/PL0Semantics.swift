@@ -252,7 +252,6 @@ private final class Analyzer {
     private var references: [PL0SymbolReference] = []
     private var scopes: [Scope] = []
     private var scopeStack: [Int] = []
-    private var semanticTokens: [PL0SemanticToken] = []
     private var diagnostics: [ParseDiagnostic] = []
     private var nextCache: SemanticCache
     private var reusedSymbolCount = 0
@@ -284,6 +283,19 @@ private final class Analyzer {
     func build() -> (model: PL0SemanticModel, cache: SemanticCache) {
         guard syntaxAvailability != .diagnosticsOnly, !tokens.isEmpty else { return (emptyModel(), nextCache) }
         visit(root)
+        // Highlighting is a projection of finalized bindings, not a second
+        // mutable output of each declaration/cache-hit/cache-miss branch.
+        // Unresolved uses and rejected duplicate declarations have no binding;
+        // wrong-kind uses retain the resolved symbol's actual classification.
+        var semanticTokens = symbols.values.map {
+            PL0SemanticToken(range: $0.declarationRange,
+                classification: .symbol($0.kind), isDeclaration: true)
+        } + references.compactMap { reference in
+            symbols[reference.symbolID].map {
+                PL0SemanticToken(range: reference.range,
+                    classification: .symbol($0.kind), isDeclaration: false)
+            }
+        }
         for token in tokens {
             if let classification = token.kind.lexicalSemanticClassification {
                 semanticTokens.append(PL0SemanticToken(
@@ -413,9 +425,6 @@ private final class Analyzer {
         symbols[symbol.id] = symbol
         scopes[scopeID].symbols[key] = symbol.id
         scopes[scopeID].symbolIDs.append(symbol.id)
-        semanticTokens.append(PL0SemanticToken(
-            range: token.range, classification: .symbol(kind),
-            isDeclaration: true))
     }
 
     private func reference(_ token: PL0Token,
@@ -431,9 +440,6 @@ private final class Analyzer {
             reusedReferenceCount += 1
             references.append(PL0SymbolReference(
                 range: token.range, symbolID: symbol.id))
-            semanticTokens.append(PL0SemanticToken(
-                range: token.range, classification: .symbol(symbol.kind),
-                isDeclaration: false))
             if let diagnostic = cached.diagnostic {
                 diagnose(diagnostic, at: token.range)
             }
@@ -475,9 +481,6 @@ private final class Analyzer {
         }
         references.append(PL0SymbolReference(
             range: token.range, symbolID: symbol.id))
-        semanticTokens.append(PL0SemanticToken(
-            range: token.range, classification: .symbol(symbol.kind),
-            isDeclaration: false))
         nextCache.bindings[token.id] = BindingCache(
             environmentFingerprint: environment, context: context,
             symbolID: symbol.id, diagnostic: diagnostic)

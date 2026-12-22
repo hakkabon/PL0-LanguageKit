@@ -173,6 +173,33 @@ also passes. This change consolidates responsibility; compatibility adapters and
 explanatory comments add **41 runtime source lines net**, with no new shared
 abstraction, dependency or ModEdit changes.
 
+## Highlighting from finalized bindings
+
+After visiting parser-owned syntax, the semantic analyzer projects declaration
+classifications from its finalized symbols and use classifications from resolved
+references. Declaration, reused-reference and newly resolved-reference branches
+no longer maintain a parallel mutable highlighting array. This follows Pascal's
+fact-first projection without introducing another shared abstraction.
+
+The public `semanticTokens` array still includes its existing lexical keyword,
+number and operator classifications and is sorted by source offset. Duplicate
+rejected declarations and unresolved uses gain no invented binding; wrong-kind
+uses retain the actual resolved symbol kind and existing diagnostic. Supported
+holes retain their proven bindings, while diagnostics-only models stay empty.
+Provider/LSP aliases, declaration modifiers, compiler facts, binding dependency
+checks and reuse counters are unchanged. The result is constructed once with the
+existing semantic model; queries do not rebuild it.
+
+Validation: **238 release tests** pass, including explicit highlighting
+expectations for duplicates, unresolved and wrong-kind uses, shadowing, holes,
+lexical classes and declaration modifiers. Warm/fresh checks cover reused
+unresolved bindings, a resolved replacement and a variable-to-constant change
+that invalidates dependencies. Existing provider/LSP, recovery, compiler and
+independent-oracle campaigns remain green, as does the optimized stdio workflow.
+One mutable analyzer field and three branch-specific emission sites are removed;
+the runtime file grows three lines net, including four explanatory comment lines.
+There are no public API, dependency, shared-package or ModEdit changes.
+
 ## Reuse and experiment evidence
 
 LL-Parsing reuses accepted grammar rules; PL/0 still materializes canonical role
