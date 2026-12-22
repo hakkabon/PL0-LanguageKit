@@ -72,6 +72,34 @@ host hook conservatively surrounds inserted word literals with whitespace so
 `end`, `then` and `do` cannot merge neighboring tokens. Repair replay and provider
 round-trip tests still validate repairs independently.
 
+## One provider analysis contract
+
+`PL0ProviderBackend` returns `PL0Analysis` directly. `PL0ProviderSession` retains
+one current analysis and derives source text, lexical input and availability from
+it. The former `PL0ProviderOutcome` and duplicate availability enum are removed;
+`analysis.parse.syntaxAvailability` is the authoritative service gate.
+
+Complete and partial results keep their established semantic services. A
+diagnostics-only result keeps lexical highlighting while withholding semantic
+commands, semantic diagnostics and unvalidated repairs, even if it happens to
+carry semantic facts. Lexical failures publish no parser/binding work; syntax
+abstentions retain canonical LL evidence separately from inspector artifacts.
+No parser, binder or semantic index is rebuilt by this projection.
+
+The small backend protocol remains for independent oracle comparisons and
+deterministic actor-reentrancy tests. Generation tickets still reject superseded
+results, reset clears the one retained value, and results for a different requested
+snapshot are rejected before installing commands. This is a package-internal
+simplification; public provider APIs and parser/recovery policies are unchanged.
+
+The follow-up passes **229 release tests** and the optimized stdio workflow.
+New regressions verify availability gating even with carried semantic facts and
+repairs, canonical evidence under all three engine choices, and rejection of a
+backend result for another snapshot. Existing recovery, stale-result, reset,
+compiler, reuse and independent-oracle checks remain in place. Runtime sources
+shrink by **42 lines net**, including the new guards and explanatory comments.
+ModEdit is unchanged by this follow-up.
+
 ## Reuse and experiment evidence
 
 LL-Parsing reuses accepted grammar rules; PL/0 still materializes canonical role
@@ -93,7 +121,7 @@ and relocated oracle.
 
 ## Verification and release boundary
 
-Validation passed: **227 PL/0 release tests**, **419 ModEdit tests** in an
+Original switchover validation passed: **227 PL/0 release tests**, **419 ModEdit tests** in an
 isolated checkout using the candidate packages, and the optimized PL/0 stdio
 workflow (recovery, definitions, references, applied rename and shutdown).
 ModEdit compiled its app and experiment CLI against the new kit. The consumer
@@ -126,7 +154,7 @@ maintenance costs. Moving tested code between products is not a claim of a large
 net source reduction; the benefit is one production grammar/recovery path and an
 independent optional oracle.
 
-Source accounting against the pre-switch checkpoint: all kit `Sources/**/*.swift`
+Source accounting for the original production switchover, against its checkpoint: all kit `Sources/**/*.swift`
 files grew from **5,713 to 5,856 lines** (including comments), a net 143 lines.
 Production receives the tested grammar projection/partial-service code, while
 experiments lose those implementations and retain a smaller oracle harness.

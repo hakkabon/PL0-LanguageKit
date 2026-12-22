@@ -30,17 +30,16 @@ LL-Parsing. Every implementation filename in `PL0Language` now begins with
 
 Declarations, scopes and references are projected from parser-owned syntax,
 not a parallel semantic token parser. See [syntax and semantic ownership](Docs/SyntaxSemantics.md).
-The optional [grammar-driven CST parity trial](Docs/GrammarCSTTrial.md) compares
-native LL trees, canonical CSTs, bindings, bytecode and execution without changing
-the production editing parser.
+The [grammar-driven CST parity campaign](Docs/GrammarCSTTrial.md) compares the
+production LL runtime's CSTs, bindings, bytecode and execution with the optional
+independent reference oracle.
 Shared CST and recovery projection mechanics belong to Parser; see
 [recovery projection ownership](Docs/RecoveryProjection.md).
 Earley artifacts retain Parser’s native graph; see
 [native forest ownership and migration](Docs/NativeEarleyForest.md).
 
-Reference-parser region reuse and recovery replay are supplied by
-LL-Parsing's `LLRegionMemoizer`; PL/0 provides its rule keys and relocation
-conformances without owning the cache algorithm.
+The experiment-only reference oracle uses LL-Parsing's `LLRegionMemoizer` for
+region reuse and recovery replay. Production uses the native LL rule memo.
 
 Editor-neutral coordinates, completion values, semantic graph queries,
 semantic-token encoding, formatting mechanics, and tooling conformance checks
@@ -56,6 +55,9 @@ Phase 32 removed the legacy PL/0-specific LSP session. Consumers now use
 `PL0ProviderSession`, the same `LanguageToolingSession` boundary used by Pascal
 and product hosts. Semantic diagnostics are included directly in provider
 analysis, so deleting the parallel adapter does not discard diagnostics.
+The provider now retains one `PL0Analysis`; source and service availability derive
+from it, without provider-specific outcome wrappers. See the
+[single analysis contract](Docs/GrammarLLProduction.md#one-provider-analysis-contract).
 
 Generated LR analysis consumes LR-Parsing's native resumable stack checkpoints
 and publishes engine-owned parser-state evidence. Earley consumes the native

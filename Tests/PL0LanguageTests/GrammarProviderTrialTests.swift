@@ -199,6 +199,61 @@ struct GrammarProviderTrialTests {
         }
     }
 
+    @Test(arguments: ParserEngine.allCases)
+    func availabilityGuardsCarriedFactsAndPreservesCanonicalEvidence(_ engine: ParserEngine) async throws {
+        let snapshot = IncrementalParsing.SourceSnapshot(text: "var value; value:=unknown.", revision: .init(8))
+        let frontend = PL0Frontend(engine: engine)
+        let original = frontend.analyze(frontend.prepare(snapshot))
+        #expect(!original.semantics.symbols.isEmpty && !original.semantics.diagnostics.isEmpty)
+        let diagnostic = PL0Language.ParseDiagnostic(severity: .error,
+            message: "Syntax unavailable", range: .zero)
+        let parse = original.parse
+        // Deliberately retain semantic facts and a repair in an unavailable
+        // result. The provider must honor availability independently of whether
+        // those fields are empty; wrapper removal must not leak stale services.
+        let unavailable = PL0Analysis(prepared: original.prepared,
+            parse: PL0ParseResult(version: parse.version, parser: parse.parser,
+                grammarArtifact: parse.grammarArtifact, tokens: parse.tokens,
+                losslessTokens: parse.losslessTokens, syntaxTree: parse.syntaxTree,
+                diagnostics: [diagnostic], recovery: .init(
+                    actions: [.insert(kind: .semicolon, at: 0)], expectations: [], diagnostics: [diagnostic]),
+                metrics: parse.metrics, algorithmArtifact: parse.algorithmArtifact,
+                syntaxAvailability: .diagnosticsOnly), semantics: original.semantics)
+        let provider = PL0ProviderSession(backend: FixedAnalysisBackend(unavailable))
+        let published = try await provider.analyze(snapshot, change: nil)
+        #expect(await provider.analysisState == .diagnosticsOnly)
+        #expect(published.revision == snapshot.revision)
+        #expect(published.diagnostics.map(\.message) == ["Syntax unavailable"])
+        #expect(published.recoveryEdits.isEmpty)
+        #expect(published.operations.map(\.operation) == ["lexing", "parsing"])
+        #expect(published.evidence(for: "parsing") == parse.metrics.incrementalParsing.incrementalEvidence(
+            totalTokenCount: max(0, parse.tokens.count - 1)))
+        #expect(published.tokens.contains { $0.classification == "keyword" })
+        #expect(!published.tokens.contains { $0.classification.hasPrefix("symbol.") })
+        #expect(published.tokens.allSatisfy { $0.modifiers.isEmpty })
+        let encoded = try await provider.semanticTokens()
+        #expect(encoded.data == SemanticTokenEncoder.encode(published.tokens, source: snapshot.text, resultID: encoded.resultID).data)
+        try await expectUnavailable(provider)
+        await provider.reset()
+        #expect(await provider.analysisState == nil)
+        await #expect(throws: LanguageToolingError.documentNotAnalyzed) { try await provider.semanticTokens() }
+    }
+
+    @Test func backendResultForAnotherSnapshotCannotInstallCommands() async throws {
+        let frontend = PL0Frontend()
+        let first = IncrementalParsing.SourceSnapshot(text: "var old; old:=1.", revision: .init(1))
+        let analysis = frontend.analyze(frontend.prepare(first))
+        let provider = PL0ProviderSession(backend: FixedAnalysisBackend(analysis))
+        _ = try await provider.analyze(first, change: nil)
+        let other = IncrementalParsing.SourceSnapshot(text: "var fresh; fresh:=2.", revision: first.revision)
+        await #expect(throws: LanguageProviderError.inconsistentChange) {
+            try await provider.analyze(other, change: nil)
+        }
+        #expect(await provider.analysisState == nil)
+        try await expectUnavailable(provider)
+        await #expect(throws: LanguageToolingError.documentNotAnalyzed) { try await provider.semanticTokens() }
+    }
+
     private func expectUnavailable(_ provider: PL0ProviderSession) async throws {
         let position = ToolingPosition(line: 0, character: 0)
         await #expect(throws: LanguageToolingError.documentNotAnalyzed) { try await provider.completions(at: position) }
@@ -218,7 +273,7 @@ private actor DeferredProviderBackend: PL0ProviderBackend {
     private var started: CheckedContinuation<Void, Never>?
 
     func providerAnalyze(_ snapshot: IncrementalParsing.SourceSnapshot,
-                         change: IncrementalParsing.SourceChange?) async throws -> PL0ProviderOutcome {
+                         change: IncrementalParsing.SourceChange?) async throws -> PL0Analysis {
         if snapshot.revision.rawValue == 0 {
             await withCheckedContinuation { continuation in
                 pending = continuation
@@ -226,10 +281,8 @@ private actor DeferredProviderBackend: PL0ProviderBackend {
                 started = nil
             }
         }
-        let prepared = PL0Frontend().prepare(snapshot)
-        let parse = PL0Frontend().parse(prepared)
-        return .complete(PL0Analysis(prepared: prepared, parse: parse,
-            semantics: PL0SemanticAnalyzer().analyze(prepared, parse: parse)))
+        let frontend = PL0Frontend()
+        return frontend.analyze(frontend.prepare(snapshot))
     }
     func waitUntilSuspended() async {
         if pending != nil { return }
@@ -243,4 +296,17 @@ private actor DeferredProviderBackend: PL0ProviderBackend {
     func providerFormat(_ snapshot: IncrementalParsing.SourceSnapshot) throws -> String {
         throw LanguageToolingError.documentNotAnalyzed
     }
+}
+
+/// Inject one existing analysis to verify projection policy without another
+/// parser or binder invocation in the backend or provider command methods.
+private actor FixedAnalysisBackend: PL0ProviderBackend {
+    private let analysis: PL0Analysis
+    init(_ analysis: PL0Analysis) { self.analysis = analysis }
+    func providerAnalyze(_ snapshot: IncrementalParsing.SourceSnapshot,
+                         change: IncrementalParsing.SourceChange?) -> PL0Analysis { analysis }
+    func providerFormat(_ snapshot: IncrementalParsing.SourceSnapshot) throws -> String {
+        throw LanguageToolingError.documentNotAnalyzed
+    }
+    func reset() {}
 }

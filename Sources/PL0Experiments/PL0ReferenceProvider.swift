@@ -10,11 +10,11 @@ package func makeReferenceProviderSession(documentURI: String = "language-docume
 private actor ReferenceProviderBackend: PL0ProviderBackend {
     private let frontend = PL0ReferenceFrontend()
     func providerAnalyze(_ snapshot: IncrementalParsing.SourceSnapshot,
-                         change: IncrementalParsing.SourceChange?) -> PL0ProviderOutcome {
+                         change: IncrementalParsing.SourceChange?) -> PL0Analysis {
         let prepared = frontend.prepare(snapshot)
         let parse = frontend.parse(prepared)
-        return .complete(PL0Analysis(prepared: prepared, parse: parse,
-            semantics: PL0SemanticAnalyzer().analyze(prepared, parse: parse)))
+        return PL0Analysis(prepared: prepared, parse: parse,
+            semantics: PL0SemanticAnalyzer().analyze(prepared, parse: parse))
     }
     func providerFormat(_ snapshot: IncrementalParsing.SourceSnapshot) throws -> String {
         try PL0Formatter().format(validated: frontend.parse(snapshot))
