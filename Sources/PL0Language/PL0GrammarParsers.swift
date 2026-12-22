@@ -75,8 +75,9 @@ public struct LRPL0Parser: PL0ParserProtocol {
         var parser = IncrementalLRPL0Parser(languageKit: languageKit)
         return parser.parse(input)
     }
-    public func parse(_ input: ParserInput) -> ParserOutput { output(for: parseDetailed(input), input: input) }
-    func output(for detailed: LRParseArtifact, input: ParserInput) -> ParserOutput {
+    /// Canonical compatibility CST only. Native recognition and inspection
+    /// remain explicit through recognize, parseDetailed and document sessions.
+    public func parse(_ input: ParserInput) -> ParserOutput {
         PL0Frontend(languageKit: languageKit).output(input)
     }
 }
@@ -92,8 +93,9 @@ public struct EarleyPL0Parser: PL0ParserProtocol {
     public func parseDetailed(_ input: ParserInput) -> EarleyParseArtifact {
         EcosystemPL0Engines.earley(input, languageKit: languageKit)
     }
-    public func parse(_ input: ParserInput) -> ParserOutput { output(for: parseDetailed(input), input: input) }
-    func output(for detailed: EarleyParseArtifact, input: ParserInput) -> ParserOutput {
+    /// Canonical compatibility CST only. Native recognition and inspection
+    /// remain explicit through recognize, parseDetailed and document sessions.
+    public func parse(_ input: ParserInput) -> ParserOutput {
         PL0Frontend(languageKit: languageKit).output(input)
     }
 }

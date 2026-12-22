@@ -254,6 +254,29 @@ existing recovery file. Runtime sources grow **49 lines net** for spelling,
 spacing and strict range validation; no new production file or shared framework
 is introduced. ModEdit's working-tree diff is unchanged.
 
+## Compatibility CST entry points
+
+`LRPL0Parser.parse` and `EarleyPL0Parser.parse` delegate directly to the canonical
+frontend. They no longer run a native parser solely to discard its artifact
+before building the editing CST. The unused artifact-accepting helpers are gone.
+
+`recognize` and `parseDetailed` still execute the independent native engines and
+report native acceptance, traces and forests. A repaired canonical CST does not
+certify native acceptance. Document sessions still run their selected supplementary
+inspection engine separately; that intentional work is unaffected.
+
+The existing protocol API, descriptors, custom grammar handling and legacy
+source reconstruction are preserved. Canonical CSTs, diagnostics, recovery and
+parser reuse output retain their existing meaning. No cache, recovery, lexical
+or semantic algorithm changes, and no new dependency or abstraction is introduced.
+
+Validation: **247 release tests** pass, including protocol dispatch with valid,
+repaired, partial, diagnostics-only and lexical-failure inputs, both with and
+without source text. Custom grammar/Unicode/CRLF checks preserve CST, diagnostics,
+recovery and reuse output while confirming native strict rejection and artifact
+APIs remain independent. The optimized stdio workflow also passes. No ModEdit
+source or dependency changes are needed.
+
 ## Reuse and experiment evidence
 
 LL-Parsing reuses accepted grammar rules; PL/0 still materializes canonical role
