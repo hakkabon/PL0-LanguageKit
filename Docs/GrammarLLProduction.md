@@ -277,6 +277,32 @@ recovery and reuse output while confirming native strict rejection and artifact
 APIs remain independent. The optimized stdio workflow also passes. No ModEdit
 source or dependency changes are needed.
 
+## Engine-owned LR inspection
+
+PL/0 consumes `LRRuntimeInspection` from LR-Parsing for frame classification,
+checkpoint-reuse markers and recognition statistics. Its `LRTraceAction` and
+`LRTraceEvent` names are compatibility aliases to the shared display types.
+Event IDs, action raw values, cursor indices, state, detail and stack depth keep
+their existing values. The reuse marker stays outside native frame counts, and
+native reuse evidence is forwarded without changing dimensions or units.
+
+PL/0 retains typed terminal names, source/CST projection, its combined
+LR/Earley `GrammarRecognition` value and the invalid-source fallback/reset path.
+The shared view constructs no parser and owns no cache. Canonical editing syntax
+and the independent Earley implementation are unchanged.
+
+The public manifest requires LR-Parsing **0.8.4** for this additive API. Until
+that release is published, validation uses this workspace's existing ignored
+SwiftPM edit pointing to the local LR-Parsing checkout. No path dependency is
+committed to the manifest, and ModEdit's public pins remain untouched.
+
+Validation: **249 release tests** and the optimized stdio workflow pass with
+this LR candidate. Cross-runtime checks cover public aliases, cold/warm traces,
+rejection, changed token widths and Unicode trivia, unchanged native evidence,
+and invalid-source fallback/reset. Existing independent generated-parser, budget,
+CST, compiler, recovery and provider campaigns remain green. PL/0 runtime source
+shrinks **22 lines net**; native frame normalization lives in LR-Parsing once.
+
 ## Reuse and experiment evidence
 
 LL-Parsing reuses accepted grammar rules; PL/0 still materializes canonical role

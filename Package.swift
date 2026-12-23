@@ -23,7 +23,7 @@ let package = Package(
         .package(url: "https://github.com/hakkabon/Earley-Parser.git", .upToNextMinor(from: "0.10.2")),
         .package(url: "https://github.com/hakkabon/CYK-Parser.git", .upToNextMinor(from: "0.3.2")),
         .package(url: "https://github.com/hakkabon/RNGLR-Parser.git", .upToNextMinor(from: "0.10.1")),
-        .package(url: "https://github.com/hakkabon/LR-Parsing.git", .upToNextMinor(from: "0.8.3")),
+        .package(url: "https://github.com/hakkabon/LR-Parsing.git", .upToNextMinor(from: "0.8.4")),
         .package(url: "https://github.com/hakkabon/LL-Parsing.git", .upToNextMinor(from: "0.5.5")),
         .package(url: "https://github.com/hakkabon/Earley-TableParser.git", .upToNextMinor(from: "0.3.2")),
         .package(url: "https://github.com/hakkabon/Compiler.git", .upToNextMinor(from: "0.10.2")),

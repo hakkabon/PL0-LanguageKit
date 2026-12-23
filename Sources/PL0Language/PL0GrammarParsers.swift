@@ -20,15 +20,10 @@ public struct GrammarRecognition: Sendable, Equatable {
     }
 }
 
-public enum LRTraceAction: String, Sendable { case shift, reduce, accept, error, reuse }
-public struct LRTraceEvent: Sendable, Equatable, Identifiable {
-    public let id: Int
-    public let action: LRTraceAction
-    public let tokenIndex: Int
-    public let state: Int
-    public let detail: String
-    public let stackDepth: Int
-}
+/// Compatibility spellings for the engine-owned inspection view. Native LR
+/// frames, checkpoint markers and their display projection have one owner.
+public typealias LRTraceAction = LRRuntimeInspectionAction
+public typealias LRTraceEvent = LRRuntimeInspectionEvent
 public struct LRParseArtifact: Sendable, Equatable {
     /// Execution status distinguishes syntax rejection, conflicts and budget
     /// exhaustion. Editing diagnostics still come from the grammar-driven CST path.
@@ -126,30 +121,13 @@ public struct IncrementalLRPL0Parser: Sendable {
             let root = try result.tree?.syntaxTree(sourceMap: sourceMap) {
                 PL0TokenKind(grammarName: $0)?.rawValue ?? $0
             }
-            var trace = result.frames.enumerated().map { index, frame in
-                let action: LRTraceAction = switch frame.kind {
-                case .shift: .shift
-                case .reduce: .reduce
-                case .accept: .accept
-                case .unknown, .error, .recovery, .conflict, .limit: .error
-                }
-                return LRTraceEvent(id: index + 1, action: action,
-                    tokenIndex: frame.tokenIndex ?? 0, state: frame.state,
-                    detail: frame.action, stackDepth: frame.stateStackDepth)
-            }
-            if native.resumedAtToken > 0 {
-                let checkpoint = result.checkpoints.first { $0.tokenIndex == native.resumedAtToken }
-                trace.insert(LRTraceEvent(id: 0, action: .reuse, tokenIndex: native.resumedAtToken,
-                    state: checkpoint?.states.last ?? 0, detail: "native LR stack checkpoint",
-                    stackDepth: native.reusedStateCount), at: 0)
-            }
-            let consumed = result.frames.lazy.filter { $0.kind == .shift }
-                .compactMap { $0.tokenIndex.map { $0 + 1 } }.max() ?? 0
+            let inspection = LRRuntimeInspection(native)
             return LRParseArtifact(outcome: result.outcome,
-                recognition: GrammarRecognition(accepted: result.outcome == .accepted,
-                    consumedTokenCount: consumed, configurationCount: result.frames.count,
-                    maximumFrontierSize: result.frames.lazy.map(\.stateStackDepth).max() ?? 0),
-                root: root, trace: trace, reusedTokenCount: native.resumedAtToken,
+                recognition: GrammarRecognition(accepted: inspection.accepted,
+                    consumedTokenCount: inspection.consumedTokenCount,
+                    configurationCount: inspection.configurationCount,
+                    maximumFrontierSize: inspection.maximumFrontierSize),
+                root: root, trace: inspection.trace, reusedTokenCount: native.resumedAtToken,
                 incrementalEvidence: native.evidence)
         } catch {
             // Invalid source coordinates cannot be repaired by inventing spans.

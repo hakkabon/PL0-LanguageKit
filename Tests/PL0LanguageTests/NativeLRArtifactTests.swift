@@ -94,6 +94,51 @@ struct NativeLRArtifactTests {
         #expect(reset.incrementalEvidence.strategy == .full)
     }
 
+    @Test func sharedInspectionKeepsPublicTraceAndWorkUnitsAcrossEdits() {
+        let table = LR_Parsing.LRParser(grammar: pl0EcosystemGrammar(PL0LanguageKit.bundled.artifact),
+            algorithm: .slr).incrementalRuntimeTable()
+        let nativeSession = LRIncrementalRuntime()
+        var adapter = IncrementalLRPL0Parser()
+        #expect([LRTraceAction.shift, .reduce, .accept, .error, .reuse].map(\.rawValue)
+            == ["shift", "reduce", "accept", "error", "reuse"])
+        for source in ["var x; begin x:=1; x:=x+1 end.",
+                       "var x; begin x:=2; x:=x+1 end.",
+                       "/*😀*/\r\nvar longer; begin longer:=200; longer:=longer+1 end.",
+                       "var x; begin x:= end.", "var x; x:=@.", "."] {
+            let input = makeInput(source)
+            let tokens = input.tokens.filter { $0.kind != .endOfFile }
+            let native = nativeSession.parse(tokens.map { $0.kind.grammarName }, table: table,
+                stepLimit: table.recommendedStepLimit(tokenCount: tokens.count))
+            let inspection = LRRuntimeInspection(native)
+            let publicTrace: [LRTraceEvent] = inspection.trace
+            let artifact = adapter.parse(input)
+            #expect(artifact.outcome == native.result.outcome)
+            #expect(artifact.trace == publicTrace)
+            #expect(artifact.recognition == GrammarRecognition(accepted: inspection.accepted,
+                consumedTokenCount: inspection.consumedTokenCount,
+                configurationCount: inspection.configurationCount,
+                maximumFrontierSize: inspection.maximumFrontierSize))
+            #expect(artifact.reusedTokenCount == native.resumedAtToken)
+            #expect(artifact.incrementalEvidence == native.evidence)
+        }
+    }
+
+    @Test func invalidSourceCoordinatesRetainTheKitFallbackAndResetTheRuntime() {
+        var parser = IncrementalLRPL0Parser()
+        _ = parser.parse(makeInput("var x; x:=1."))
+        let token = PL0Token(kind: .identifier, lexeme: "outside", range: .init(location: 8, length: 7),
+            location: .init(offset: 8, line: 1, column: 9))
+        let failed = parser.parse(ParserInput(tokens: [token], lexicalDiagnostics: [], source: "short"))
+        #expect(!failed.recognition.accepted && failed.root == nil)
+        #expect(failed.trace.count == 1)
+        #expect(failed.trace.first?.id == 0 && failed.trace.first?.action == .error)
+        #expect(failed.trace.first?.stackDepth == 0)
+        #expect(failed.incrementalEvidence.fallback?.code == "pl0.lr.invalidProjectionInput")
+        let restored = parser.parse(makeInput("var x; x:=1."))
+        #expect(restored.recognition.accepted && restored.reusedTokenCount == 0)
+        #expect(!restored.trace.contains { $0.action == .reuse })
+    }
+
     private func makeInput(_ source: String) -> ParserInput {
         let lexed = PL0Lexer().tokenize(PL0Language.SourceSnapshot(version: 1, text: source))
         return ParserInput(tokens: lexed.tokens, lexicalDiagnostics: lexed.diagnostics, source: source)
