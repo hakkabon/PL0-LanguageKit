@@ -35,15 +35,10 @@ public struct LRParseArtifact: Sendable, Equatable {
     public let incrementalEvidence: IncrementalExecutionEvidence
 }
 
-public enum EarleyTraceAction: String, Sendable { case predict, scan, complete, accept, reuse }
-public struct EarleyTraceEvent: Sendable, Equatable, Identifiable {
-    public let id: Int
-    public let action: EarleyTraceAction
-    public let chartIndex: Int
-    public let production: String
-    public let dot: Int
-    public let origin: Int
-}
+/// Compatibility spellings for Earley-Parser's forest-derived display rows.
+/// These describe forest structure, not chronological chart execution.
+public typealias EarleyTraceAction = EarleyForestInspectionAction
+public typealias EarleyTraceEvent = EarleyForestInspectionEvent
 public struct EarleyParseArtifact: Sendable, Equatable {
     public let recognition: GrammarRecognition
     /// Native packed nodes, pivots and edges remain owned by Parser. Token
@@ -163,11 +158,10 @@ public struct IncrementalEarleyPL0Parser: Sendable {
                 tokenIdentities: stream.tokens.map {
                     EarleyTokenIdentity($0.id)
                 })
-            return try EcosystemPL0Engines.earleyArtifact(
-                result: parsed.result,
-                stream: stream,
-                reusedChartColumnCount: parsed.reusedChartColumnCount,
-                evidence: parsed.evidence)
+            let inspection = try EarleyForestInspection(parsed, tokenCount: stream.count,
+                startSymbol: languageKit.artifact.startSymbol)
+            return EcosystemPL0Engines.earleyArtifact(
+                inspection: inspection, evidence: parsed.evidence)
         } catch {
             return EcosystemPL0Engines.rejectedEarley(evidence: .init(
                 strategy: .fallback,
@@ -185,8 +179,10 @@ private enum EcosystemPL0Engines {
             let stream = try PL0EcosystemTokenStream(input)
             let parser = Earley_Parser.EarleyParser(grammar: pl0EcosystemGrammar(languageKit.artifact))
             let result = try parser.parse(stream: stream)
-            return try earleyArtifact(
-                result: result, stream: stream, reusedChartColumnCount: 0,
+            let inspection = try EarleyForestInspection(result, tokenCount: stream.count,
+                startSymbol: languageKit.artifact.startSymbol)
+            return earleyArtifact(
+                inspection: inspection,
                 evidence: .init(
                     strategy: .full,
                     measurements: [.init(
@@ -199,29 +195,20 @@ private enum EcosystemPL0Engines {
     }
 
     static func earleyArtifact(
-        result: Parser.ParseResult<Earley_Parser.NodeLabel>,
-        stream: PL0EcosystemTokenStream,
-        reusedChartColumnCount: Int,
+        inspection: EarleyForestInspection,
         evidence: IncrementalExecutionEvidence
-    ) throws -> EarleyParseArtifact {
-        let snapshot = try result.sppfGraph?.portableSnapshot()
-        var trace = projectEarleyTrace(snapshot, accepted: result.isSuccessful)
-        if reusedChartColumnCount > 0 {
-            trace.insert(.init(
-                id: -1, action: .reuse,
-                chartIndex: reusedChartColumnCount - 1,
-                production: "native Earley chart prefix",
-                dot: 0, origin: 0), at: 0)
-        }
-        return EarleyParseArtifact(
+    ) -> EarleyParseArtifact {
+        // Preserve the legacy aggregate at this compatibility boundary. The
+        // engine exposes BSR entries and display events as separate count units.
+        EarleyParseArtifact(
             recognition: GrammarRecognition(
-                accepted: result.isSuccessful,
-                consumedTokenCount: result.isSuccessful ? stream.tokens.count : 0,
-                configurationCount: max(result.bsr.count, trace.count),
-                maximumFrontierSize: snapshot?.nodes.count ?? 0),
-            forest: snapshot,
-            trace: trace,
-            reusedChartColumnCount: reusedChartColumnCount,
+                accepted: inspection.accepted,
+                consumedTokenCount: inspection.acceptedTokenCount,
+                configurationCount: max(inspection.bsrEntryCount, inspection.displayEventCount),
+                maximumFrontierSize: inspection.forestNodeCount),
+            forest: inspection.forest,
+            trace: inspection.trace,
+            reusedChartColumnCount: inspection.reusedChartColumnCount,
             incrementalEvidence: evidence)
     }
 
@@ -276,27 +263,6 @@ public func pl0EcosystemGrammar(_ artifact: PL0GrammarArtifact) -> Grammar {
             }
         })
     }, start: NonTerminal(name: artifact.startSymbol), lexicalTokens: [:])
-}
-
-private func projectEarleyTrace(_ snapshot: Parser.ParseForestSnapshot?,
-                                accepted: Bool) -> [EarleyTraceEvent] {
-    guard let snapshot else { return [] }
-    var trace = snapshot.nodes.enumerated().map { index, node in
-        let action: EarleyTraceAction = switch node.kind {
-        case .token: .scan
-        case .symbol: .predict
-        case .intermediate, .packed: .complete
-        }
-        return EarleyTraceEvent(id: index, action: action, chartIndex: node.rightExtent,
-            production: node.label ?? node.productionID?.rawValue ?? node.kind.rawValue,
-            dot: node.position ?? 0, origin: node.leftExtent)
-    }
-    if accepted {
-        trace.append(EarleyTraceEvent(id: trace.count, action: .accept,
-            chartIndex: snapshot.nodes.map(\.rightExtent).max() ?? 0,
-            production: "Program", dot: 0, origin: 0))
-    }
-    return trace
 }
 
 private func reconstructedSource(_ tokens: [PL0Token]) -> String {

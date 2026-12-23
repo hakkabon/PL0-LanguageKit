@@ -303,6 +303,35 @@ and invalid-source fallback/reset. Existing independent generated-parser, budget
 CST, compiler, recovery and provider campaigns remain green. PL/0 runtime source
 shrinks **22 lines net**; native frame normalization lives in LR-Parsing once.
 
+## Engine-owned Earley forest inspection
+
+PL/0 consumes `EarleyForestInspection` from Earley-Parser for cold and incremental
+native results. `EarleyTraceAction` and `EarleyTraceEvent` remain compatibility
+aliases. Forest-node ordering, action raw values, IDs, labels, extents, dots and
+reuse markers retain their existing display conventions. These are structural
+forest rows, not a chronological chart execution log. The acceptance row now
+uses the active grammar's start symbol, fixing the previous hard-coded `Program`
+label for custom grammars.
+
+The shared view exports the portable forest once; it neither parses again nor
+owns a session or source mapping. Native BSR-entry, forest-node and display-event
+counts stay separate. PL/0 retains its legacy `max(BSR entries, display events)`
+configuration count only at the artifact compatibility boundary. Native
+incremental evidence is forwarded unchanged, and canonical LL editing, semantic
+analysis and recovery remain independent of this inspection path.
+
+The public manifest requires Earley-Parser **0.10.10** for the additive API.
+Candidate validation uses an ignored SwiftPM edit pointing at the local Earley
+checkout; no path dependency is added to the manifest. ModEdit is untouched.
+PL/0 runtime source shrinks **34 lines net**. Permanent tests compare cold/warm
+forests, rows, legacy counts and native evidence through accepted, edited and
+rejected inputs, include Unicode trivia and reset, and verify a custom `Block`
+start symbol. Shared engine tests independently pin row order, label fallbacks,
+nullable and ambiguous forests, and nil versus empty snapshot behavior.
+
+Validation: **251 PL/0 release tests**, **93 Earley release tests**, and the
+optimized PL/0 stdio recovery/navigation/rename workflow pass.
+
 ## Reuse and experiment evidence
 
 LL-Parsing reuses accepted grammar rules; PL/0 still materializes canonical role

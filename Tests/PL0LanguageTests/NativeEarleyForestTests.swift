@@ -77,6 +77,53 @@ struct NativeEarleyForestTests {
         #expect(count.unit == "alternatives")
     }
 
+    @Test func engineOwnedRowsPreserveColdWarmAndRejectedArtifacts() throws {
+        var parser = IncrementalEarleyPL0Parser()
+        let native = EarleyIncrementalSession(grammar: pl0EcosystemGrammar(PL0LanguageKit.bundled.artifact))
+        for source in ["/*😀*/ var x; begin x := 1 end.",
+                       "/*😀*/ var x; begin x := 2 end.", "begin end.", "begin"] {
+            let input = makeInput(source)
+            let stream = try PL0EcosystemTokenStream(input)
+            let execution = try native.parse(stream: stream,
+                tokenIdentities: stream.tokens.map { EarleyTokenIdentity($0.id) })
+            let expected = try EarleyForestInspection(execution,
+                tokenCount: stream.count, startSymbol: "Program")
+            let actual = parser.parse(input)
+            // The aliases remain source-compatible, without another row model.
+            let rows: [EarleyTraceEvent] = expected.trace
+            #expect(actual.trace == rows)
+            #expect(actual.forest == expected.forest)
+            #expect(actual.recognition.accepted == expected.accepted)
+            #expect(actual.recognition.consumedTokenCount == expected.acceptedTokenCount)
+            #expect(actual.recognition.configurationCount == max(expected.bsrEntryCount, expected.displayEventCount))
+            #expect(actual.recognition.maximumFrontierSize == expected.forestNodeCount)
+            #expect(actual.reusedChartColumnCount == execution.reusedChartColumnCount)
+            #expect(actual.incrementalEvidence == execution.evidence)
+            let cold = EarleyPL0Parser().parseDetailed(input)
+            #expect(cold.recognition.accepted == actual.recognition.accepted)
+            #expect(cold.forest == actual.forest)
+            #expect(cold.trace == actual.trace.filter { $0.action != .reuse })
+        }
+        parser.reset()
+        #expect(parser.parse(makeInput("begin end.")).reusedChartColumnCount == 0)
+    }
+
+    @Test func acceptanceRowUsesTheActiveGrammarStartSymbol() throws {
+        let source = PL0LanguageKit.bundled.artifact.source.replacingOccurrences(
+            of: "> Program", with: "> Block")
+        let kit = try PL0LanguageKit.compile(source: source)
+        #expect(kit.artifact.startSymbol == "Block")
+        let input = makeInput("begin end")
+        let cold = EarleyPL0Parser(languageKit: kit).parseDetailed(input)
+        var parser = IncrementalEarleyPL0Parser(languageKit: kit)
+        let warm = parser.parse(input)
+        #expect(cold.recognition.accepted)
+        #expect(cold.trace.last?.production == "Block")
+        #expect(cold.trace.last?.action == .accept)
+        #expect(warm.trace == cold.trace)
+        #expect(parser.parse(input).trace.last?.production == "Block")
+    }
+
     private func makeInput(_ source: String) -> ParserInput {
         let lexed = PL0Lexer().tokenize(PL0Language.SourceSnapshot(version: 1, text: source))
         return ParserInput(tokens: lexed.tokens, lexicalDiagnostics: lexed.diagnostics, source: source)
