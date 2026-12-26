@@ -255,14 +255,7 @@ public struct PL0EcosystemTokenStream: TokenStream {
 private enum PL0EcosystemAdapterError: Error { case invalidSourceRange, invalidToken }
 
 public func pl0EcosystemGrammar(_ artifact: PL0GrammarArtifact) -> Grammar {
-    Grammar(productions: artifact.productions.map { production in
-        Production(goal: NonTerminal(name: production.lhs), rule: production.rhs.map { symbol in
-            switch symbol {
-            case .terminal(let name, _): .terminal(Terminal(string: name))
-            case .nonterminal(let name): .nonTerminal(NonTerminal(name: name))
-            }
-        })
-    }, start: NonTerminal(name: artifact.startSymbol), lexicalTokens: [:])
+    artifact.tokenGrammar.runtimeGrammar()
 }
 
 private func reconstructedSource(_ tokens: [PL0Token]) -> String {

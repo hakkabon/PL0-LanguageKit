@@ -58,7 +58,25 @@ public struct PL0GrammarArtifact: Sendable, Equatable {
     public let startSymbol: String
     public let tokenDefinitions: [PL0TokenDefinition]
     public let skipPatterns: [String]
-    public let productions: [PL0ProductionDefinition]
+    let tokenGrammar: TokenNameGrammar
+    /// Legacy typed view. Runtime construction consumes the shared configuration
+    /// directly; only callers requesting this compatibility view materialize it.
+    public var productions: [PL0ProductionDefinition] {
+        tokenGrammar.productions.map { production in
+            PL0ProductionDefinition(id: production.id, lhs: production.lhs,
+                rhs: production.rhs.map { symbol in
+                    switch symbol {
+                    case .nonterminal(let name): return .nonterminal(name)
+                    case .terminal(let name):
+                        // Compilation validates every significant rule's typed binding.
+                        guard let kind = PL0TokenKind(grammarName: name) else {
+                            preconditionFailure("Invalid compiled PL/0 terminal: \(name)")
+                        }
+                        return .terminal(name: name, kind: kind)
+                    }
+                })
+        }
+    }
     public let lexicalSpecification: LexicalSpecification
 
     public func requireFingerprint(_ fingerprint: String) throws {
@@ -135,31 +153,10 @@ public struct PL0LanguageKit: Sendable, Equatable {
         guard nonterminals.contains(grammar.start.name) else {
             throw PL0LanguageKitError.duplicateOrMissingStart(grammar.start.name)
         }
-        var productions: [PL0ProductionDefinition] = []
-        for (ordinal, production) in grammar.productions.enumerated() {
-            var symbols: [PL0GrammarSymbolDefinition] = []
-            for symbol in production.rule {
-                switch symbol {
-                case .terminal(let terminal):
-                    guard let name = grammar.significantTokenName(for: terminal) else {
-                        throw PL0LanguageKitError.unknownSymbol(
-                            production: production.goal.name,
-                            symbol: terminal.description)
-                    }
-                    guard let kind = PL0TokenKind(grammarName: name) else {
-                        throw PL0LanguageKitError.unsupportedToken(name)
-                    }
-                    symbols.append(.terminal(name: name, kind: kind))
-                case .nonTerminal(let nonterminal):
-                    symbols.append(.nonterminal(nonterminal.name))
-                case .metaSymbol(let meta):
-                    throw PL0LanguageKitError.unknownSymbol(
-                        production: production.goal.name, symbol: meta.rawValue)
-                }
-            }
-            productions.append(PL0ProductionDefinition(
-                id: "p\(ordinal):\(production.goal.name)",
-                lhs: production.goal.name, rhs: symbols))
+        let tokenGrammar: TokenNameGrammar
+        do { tokenGrammar = try grammar.tokenNameGrammar() }
+        catch let error as TokenNameProjectionError {
+            throw PL0LanguageKitError.unknownSymbol(production: error.production, symbol: error.symbol)
         }
         let actualNonterminals = Set(PL0Nonterminal.allCases.map(\.rawValue))
         let missingNonterminals = actualNonterminals.subtracting(nonterminals).sorted()
@@ -178,7 +175,7 @@ public struct PL0LanguageKit: Sendable, Equatable {
             grammarIdentity: identity, source: source,
             startSymbol: grammar.start.name, tokenDefinitions: definitions,
             skipPatterns: specification.triviaRules.map { $0.matcher.displaySource },
-            productions: productions, lexicalSpecification: specification)
+            tokenGrammar: tokenGrammar, lexicalSpecification: specification)
         return PL0LanguageKit(artifact: artifact)
     }
 

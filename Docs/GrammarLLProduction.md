@@ -332,6 +332,26 @@ nullable and ambiguous forests, and nil versus empty snapshot behavior.
 Validation: **251 PL/0 release tests**, **93 Earley release tests**, and the
 optimized PL/0 stdio recovery/navigation/rename workflow pass.
 
+## Shared token-name grammar configuration
+
+Grammar now owns `tokenNameGrammar()` and `TokenNameGrammar.runtimeGrammar()`.
+PL/0 stores that immutable configuration once. LL, LR, Earley and experiment
+adapters all use the same conversion; they do not rebuild runtime rules from
+PL/0's typed compatibility productions. The public `productions` property is a
+computed typed view, materialized only when requested. Compilation validates all
+significant token bindings before that view can be read.
+
+The existing production order, `p<ordinal>:<goal>` IDs, nullable rules and start
+symbol remain unchanged. Grammar resolves lexical aliases by priority and source
+order and reports unknown symbols; PL/0 translates failures into its existing
+kit error. Typed terminal/nonterminal coverage, source identity, recovery policy,
+CST roles and semantic rules remain owned by PL/0. Pascal uses the same shared
+configuration, retaining its separate unused-token validation.
+
+The public manifest requires Grammar **0.9.3**. Candidate validation uses the
+existing ignored local Grammar edit until publication; no path dependency is
+committed. ModEdit remains untouched.
+
 ## Reuse and experiment evidence
 
 LL-Parsing reuses accepted grammar rules; PL/0 still materializes canonical role
