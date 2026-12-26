@@ -1,5 +1,6 @@
 import IncrementalParsing
 import LanguageExperimentProtocol
+import LanguageTooling
 
 extension SourceRange {
     public init(_ range: IncrementalParsing.SourceRange) {
@@ -48,18 +49,12 @@ extension PL0GrammarArtifact {
 extension PL0SemanticReuseMetrics {
     /// Semantic bindings are kept separate from syntax and parser-state reuse.
     public var incrementalEvidence: IncrementalParsing.IncrementalExecutionEvidence {
-        .init(
-            strategy: incremental ? .incremental : .full,
-            measurements: [
-                .init(
-                    dimension: .semanticNodes,
-                    reused: reusedSymbolCount + reusedReferenceCount,
-                    rebuilt: rebuiltSymbolCount + rebuiltReferenceCount,
-                    removed: dependencyInvalidationCount,
-                    strategy: incremental
-                        ? "stable-binding-dependency-cache"
-                        : "full-semantic-analysis"),
-            ])
+        SemanticReuseEvidence.project(
+            incremental: incremental,
+            reusedSymbols: reusedSymbolCount, rebuiltSymbols: rebuiltSymbolCount,
+            reusedReferences: reusedReferenceCount, rebuiltReferences: rebuiltReferenceCount,
+            invalidated: dependencyInvalidationCount,
+            strategy: incremental ? "stable-binding-dependency-cache" : "full-semantic-analysis")
     }
 }
 
