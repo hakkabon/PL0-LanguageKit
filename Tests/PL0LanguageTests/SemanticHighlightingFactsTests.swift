@@ -1,6 +1,6 @@
 import Foundation
 import IncrementalParsing
-import PL0Language
+@testable import PL0Language
 import Testing
 
 @Suite("PL/0 highlighting from finalized binding facts")
@@ -39,6 +39,13 @@ struct SemanticHighlightingFactsTests {
             return label(token, in: fixture.source)
         }
         #expect(symbols == fixture.symbols)
+        let bindingHighlights = analysis.semantics.bindingHighlights
+        #expect(bindingHighlights.allSatisfy {
+            if case .symbol = $0.classification { return true }
+            return false
+        })
+        #expect(bindingHighlights.sorted { $0.range.location < $1.range.location }
+            .map { label($0, in: fixture.source) } == fixture.symbols)
         #expect(analysis.semantics.semanticTokens.map(\.range.location)
             == analysis.semantics.semanticTokens.map(\.range.location).sorted())
     }

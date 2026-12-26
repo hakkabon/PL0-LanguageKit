@@ -241,7 +241,7 @@ public actor PL0ProviderSession: LanguageToolingSession {
         // Both provider and LSP highlighting obey the same availability flag,
         // even if an unavailable analysis happens to carry older semantic facts.
         let tokens = analysis.parse.syntaxAvailability == .diagnosticsOnly
-            ? [] : analysis.semantics.semanticTokens
+            ? [] : analysis.semantics.bindingHighlights
         let semantics = Dictionary(tokens.map { ($0.range, $0) },
                                    uniquingKeysWith: { first, _ in first })
         return analysis.prepared.lexed.losslessTokens.compactMap { element in

@@ -71,7 +71,19 @@ public struct PL0SemanticModel: Sendable {
     public let symbols: [PL0Symbol]
     public let references: [PL0SymbolReference]
     public let scopes: [PL0SemanticScope]
-    public let semanticTokens: [PL0SemanticToken]
+    let bindingHighlights: [PL0SemanticToken]
+    // Keep the original token array for callers of the mixed compatibility view.
+    // The provider uses authored lexical elements and binding highlights directly.
+    private let compatibilityTokens: [PL0Token]
+
+    public var semanticTokens: [PL0SemanticToken] {
+        let lexicalHighlights = compatibilityTokens.compactMap { token -> PL0SemanticToken? in
+            guard let classification = token.kind.lexicalSemanticClassification else { return nil }
+            return PL0SemanticToken(range: token.range, classification: classification,
+                                    isDeclaration: false)
+        }
+        return (bindingHighlights + lexicalHighlights).sorted { $0.range.location < $1.range.location }
+    }
     public let diagnostics: [ParseDiagnostic]
     public let reuseMetrics: PL0SemanticReuseMetrics
 
@@ -83,14 +95,16 @@ public struct PL0SemanticModel: Sendable {
 
     init(revision: SourceRevision, grammarFingerprint: String, symbols: [PL0Symbol],
          references: [PL0SymbolReference], scopes: [PL0SemanticScope],
-         semanticTokens: [PL0SemanticToken], diagnostics: [ParseDiagnostic],
+         bindingHighlights: [PL0SemanticToken], compatibilityTokens: [PL0Token],
+         diagnostics: [ParseDiagnostic],
          reuseMetrics: PL0SemanticReuseMetrics) {
         self.revision = revision
         self.grammarFingerprint = grammarFingerprint
         self.symbols = symbols
         self.references = references
         self.scopes = scopes
-        self.semanticTokens = semanticTokens
+        self.bindingHighlights = bindingHighlights
+        self.compatibilityTokens = compatibilityTokens
         self.diagnostics = diagnostics
         self.reuseMetrics = reuseMetrics
         symbolsByID = Dictionary(uniqueKeysWithValues: symbols.map { ($0.id, $0) })
@@ -287,7 +301,7 @@ private final class Analyzer {
         // mutable output of each declaration/cache-hit/cache-miss branch.
         // Unresolved uses and rejected duplicate declarations have no binding;
         // wrong-kind uses retain the resolved symbol's actual classification.
-        var semanticTokens = symbols.values.map {
+        let bindingHighlights = symbols.values.map {
             PL0SemanticToken(range: $0.declarationRange,
                 classification: .symbol($0.kind), isDeclaration: true)
         } + references.compactMap { reference in
@@ -296,14 +310,6 @@ private final class Analyzer {
                     classification: .symbol($0.kind), isDeclaration: false)
             }
         }
-        for token in tokens {
-            if let classification = token.kind.lexicalSemanticClassification {
-                semanticTokens.append(PL0SemanticToken(
-                    range: token.range, classification: classification,
-                    isDeclaration: false))
-            }
-        }
-        semanticTokens.sort { $0.range.location < $1.range.location }
         let model = PL0SemanticModel(
             revision: prepared.sourceSnapshot.revision,
             grammarFingerprint: prepared.grammarFingerprint,
@@ -316,7 +322,7 @@ private final class Analyzer {
                     range: SourceRange(location: $0.start,
                                        length: max(0, $0.end - $0.start)),
                     symbolIDs: $0.symbolIDs)
-            }, semanticTokens: semanticTokens,
+            }, bindingHighlights: bindingHighlights, compatibilityTokens: tokens,
             diagnostics: diagnostics,
             reuseMetrics: PL0SemanticReuseMetrics(
                 incremental: previous != nil,
@@ -333,7 +339,7 @@ private final class Analyzer {
         PL0SemanticModel(revision: prepared.sourceSnapshot.revision,
                          grammarFingerprint: prepared.grammarFingerprint,
                          symbols: [], references: [], scopes: [],
-                         semanticTokens: [], diagnostics: [],
+                         bindingHighlights: [], compatibilityTokens: [], diagnostics: [],
                          reuseMetrics: previous == nil ? .full : PL0SemanticReuseMetrics(
                             incremental: true, baseVersion: previous?.revision.rawValue,
                             reusedSymbolCount: 0, rebuiltSymbolCount: 0,
