@@ -152,16 +152,20 @@ public actor PL0LanguageSession {
         _ snapshot: IncrementalParsing.SourceSnapshot,
         change: IncrementalParsing.SourceChange? = nil
     ) -> PL0Analysis {
-        precondition(change == nil || change?.after == snapshot)
-        if let completedAnalysis, completedAnalysis.prepared.sourceSnapshot == snapshot {
+        precondition(change?.after.isByteExactMatch(to: snapshot) ?? true)
+        if let completedAnalysis, completedAnalysis.prepared.sourceSnapshot.isByteExactMatch(to: snapshot) {
             return completedAnalysis
         }
+        let validatedChange = change.flatMap { edit in
+            completedAnalysis?.prepared.sourceSnapshot.isByteExactMatch(to: edit.before) == true
+                ? edit : nil
+        }
         let start = ContinuousClock.now
-        let tokenized = tokenizer.tokenize(snapshot, change: change)
+        let tokenized = tokenizer.tokenize(snapshot, change: validatedChange)
         let lexingNanoseconds = pl0ParsingNanoseconds(since: start)
         if !tokenized.metrics.incremental { parserState.reset() }
         let prepared = PL0PreparedFrontend(
-            sourceSnapshot: snapshot, change: change, lexed: tokenized.lexed,
+            sourceSnapshot: snapshot, change: validatedChange, lexed: tokenized.lexed,
             languageKit: languageKit, lexingNanoseconds: lexingNanoseconds,
             lexMetrics: tokenized.metrics)
         let analysis = frontend.analyze(prepared, state: &parserState)
@@ -186,7 +190,7 @@ public actor PL0LanguageSession {
         let batch = IncrementalParsing.SourceEditBatch(baseRevision: before.revision,
             resultRevision: snapshot.canonical.revision,
             replacements: [.init(range: hint.replacedRange, replacement: replacement)])
-        guard let change = try? batch.applying(to: before), change.after == snapshot.canonical else { return nil }
+        guard let change = try? batch.applying(to: before), change.after.isByteExactMatch(to: snapshot.canonical) else { return nil }
         return change
     }
 
@@ -198,7 +202,7 @@ public actor PL0LanguageSession {
     public func format(_ snapshot: IncrementalParsing.SourceSnapshot,
                        indentationWidth: Int = 2) throws -> String {
         let formatter = PL0Formatter(indentationWidth: indentationWidth, frontend: frontend)
-        if let completedAnalysis, completedAnalysis.prepared.sourceSnapshot == snapshot {
+        if let completedAnalysis, completedAnalysis.prepared.sourceSnapshot.isByteExactMatch(to: snapshot) {
             // The writer still checks availability and syntax diagnostics. Reuse
             // the current result even when it must reject formatting; no second
             // parser/binder run is needed to establish the same error again.
@@ -222,10 +226,10 @@ public actor PL0LanguageSession {
     }
 
     public func prepared(for snapshot: IncrementalParsing.SourceSnapshot) -> PL0PreparedFrontend {
-        if let completedAnalysis, completedAnalysis.prepared.sourceSnapshot == snapshot {
+        if let completedAnalysis, completedAnalysis.prepared.sourceSnapshot.isByteExactMatch(to: snapshot) {
             return completedAnalysis.prepared
         }
-        if let preparationCache, preparationCache.sourceSnapshot == snapshot { return preparationCache }
+        if let preparationCache, preparationCache.sourceSnapshot.isByteExactMatch(to: snapshot) { return preparationCache }
         let prepared = frontend.prepare(snapshot)
         preparationCache = prepared
         return prepared

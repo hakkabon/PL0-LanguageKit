@@ -80,7 +80,7 @@ public actor PL0ProviderSession: LanguageToolingSession {
         _ snapshot: IncrementalParsing.SourceSnapshot,
         change: IncrementalParsing.SourceChange?
     ) async throws -> LanguageProviderAnalysis {
-        if let change, change.after != snapshot {
+        if let change, !change.after.isByteExactMatch(to: snapshot) {
             throw LanguageProviderError.inconsistentChange
         }
         // Clear first: a failed analysis must not leave commands bound to an
@@ -93,7 +93,7 @@ public actor PL0ProviderSession: LanguageToolingSession {
         guard ticket == generation else { throw CancellationError() }
         // All source-dependent fields now come from this value. Reject a
         // backend result for another snapshot before installing any commands.
-        guard analysis.prepared.sourceSnapshot == snapshot else {
+        guard analysis.prepared.sourceSnapshot.isByteExactMatch(to: snapshot) else {
             throw LanguageProviderError.inconsistentChange
         }
         currentAnalysis = analysis
