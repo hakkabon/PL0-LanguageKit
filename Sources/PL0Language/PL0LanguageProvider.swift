@@ -169,45 +169,30 @@ public actor PL0ProviderSession: LanguageToolingSession {
         }
     }
 
-    public func definition(
-        at position: ToolingPosition
-    ) async throws -> ToolingLocation? {
-        let (text, analysis, offset) = try toolingContext(at: position)
-        guard let symbol = analysis.semantics.toolingIndex.symbol(at: offset) else {
-            return nil
-        }
-        return ToolingLocation(
-            uri: documentURI,
-            range: SourceLineMap(text).toolingRange(symbol.declarationRange))
+    public func definition(at position: ToolingPosition) async throws -> ToolingLocation? {
+        try documentQueries().definition(at: position)
     }
 
     public func hover(at position: ToolingPosition) async throws -> ToolingHover? {
-        let (text, analysis, offset) = try toolingContext(at: position)
-        guard let symbol = analysis.semantics.toolingIndex.symbol(at: offset) else {
-            return nil
-        }
-        return ToolingHover(
-            contents: symbol.detail ?? "\(symbol.kind.rawValue) \(symbol.name)",
-            range: SourceLineMap(text).toolingRange(
-                analysis.semantics.toolingIndex.references(to: symbol.id).first {
-                    offset >= $0.location && offset < $0.upperBound
-                } ?? symbol.declarationRange))
+        try documentQueries().hover(at: position, preferReferenceRange: true)
     }
 
-    public func references(
-        at position: ToolingPosition
-    ) async throws -> [ToolingLocation] {
+    public func references(at position: ToolingPosition) async throws -> [ToolingLocation] {
         try await references(at: position, includeDeclaration: true)
     }
 
     public func references(at position: ToolingPosition, includeDeclaration: Bool) async throws -> [ToolingLocation] {
-        let (text, analysis, offset) = try toolingContext(at: position)
-        let index = analysis.semantics.toolingIndex
-        guard let symbol = index.symbol(at: offset) else { return [] }
-        let map = SourceLineMap(text)
-        return index.references(to: symbol.id, includeDeclaration: includeDeclaration).map {
-            ToolingLocation(uri: documentURI, range: map.toolingRange($0))
+        try documentQueries().references(at: position, includeDeclaration: includeDeclaration)
+    }
+
+    private func documentQueries() throws -> DocumentSemanticQueries {
+        guard let analysis = currentAnalysis,
+              analysis.parse.syntaxAvailability != .diagnosticsOnly else {
+            throw LanguageToolingError.documentNotAnalyzed
         }
+        let source = analysis.prepared.sourceSnapshot.text
+        return DocumentSemanticQueries(index: analysis.semantics.toolingIndex,
+                                       source: source, uri: documentURI)
     }
 
     public func prepareRename(at position: ToolingPosition) async throws -> ToolingRenameTarget? {
