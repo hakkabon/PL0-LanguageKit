@@ -1,4 +1,5 @@
 import Foundation
+import LanguageTooling
 import Grammar
 import LL_Parsing
 import IncrementalParsing
@@ -22,7 +23,7 @@ enum PL0RecoveryProjection {
         let wordCounts = events.reduce(into: [Int: Int]()) { counts, event in
             guard case .insert(let kind, let offset) = event.action,
                   let text = spellings[kind.grammarName],
-                  text.first.map(isWord) == true || text.last.map(isWord) == true else { return }
+                  RecoveryEditSpacing.hasWordEdge(text) else { return }
             counts[offset, default: 0] += 1
         }
         return events.compactMap { event in
@@ -33,11 +34,10 @@ enum PL0RecoveryProjection {
                       offset >= 0,
                       let bounds = sourceBounds(.init(location: offset, length: 0), in: source) else { return nil }
                 let grouped = (wordCounts[offset] ?? 0) > 1
-                var text = spelling
-                if spelling.first.map(isWord) == true,
-                   grouped || source[..<bounds.lowerBound].last.map(isWord) == true { text = " " + text }
-                if spelling.last.map(isWord) == true,
-                   grouped || source[bounds.upperBound...].first.map(isWord) == true { text += " " }
+                let text = RecoveryEditSpacing.padded(spelling,
+                    left: source[..<bounds.lowerBound].last,
+                    right: source[bounds.upperBound...].first,
+                    padWordEdges: grouped)
                 action = .replace(terminal: kind.displayName,
                     range: .init(location: offset, length: 0), with: text)
             case .delete(let token):
@@ -62,9 +62,6 @@ enum PL0RecoveryProjection {
         return lower..<upper
     }
 
-    private static func isWord(_ character: Character) -> Bool {
-        character.isLetter || character.isNumber || character == "_"
-    }
 
     static func kind(_ terminal: Terminal) throws -> PL0TokenKind {
         guard case .string(let name) = terminal,
