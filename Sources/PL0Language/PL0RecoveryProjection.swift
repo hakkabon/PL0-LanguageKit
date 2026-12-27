@@ -1,4 +1,3 @@
-import Foundation
 import LanguageTooling
 import Grammar
 import LL_Parsing
@@ -89,19 +88,17 @@ enum PL0RecoveryProjection {
         var sites: [Int: SourceRange] = [:]
         for diagnostic in recovery.diagnostics where diagnostic.reason == .noViableAlternative
             && diagnostic.context.last?.name == "Statement" {
-            guard let range = diagnostic.range else { continue }
-            let span = NSRange(range, in: diagnostic.source)
-            guard let boundary = boundaries[span.location] else { continue }
-            sites[boundary] = SourceRange(location: span.location, length: span.length)
+            guard let span = diagnostic.utf16Range,
+                  let boundary = boundaries[span.location] else { continue }
+            sites[boundary] = span
         }
         return sites
     }
 
     static func diagnostic(_ diagnostic: Parser.ParseDiagnostic, source: String) -> PL0Language.ParseDiagnostic {
-        let span = diagnostic.range.map { NSRange($0, in: source) }
         return PL0Language.ParseDiagnostic(severity: diagnostic.severity == .error ? .error : .warning,
             message: diagnostic.message,
-            range: SourceRange(location: span?.location ?? source.utf16.count, length: span?.length ?? 0),
+            range: diagnostic.utf16Range ?? SourceRange(location: source.utf16.count, length: 0),
             expected: diagnostic.expected.compactMap { try? kind($0) })
     }
 }
