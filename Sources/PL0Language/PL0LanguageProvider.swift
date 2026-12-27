@@ -151,22 +151,10 @@ public actor PL0ProviderSession: LanguageToolingSession {
     ) async throws -> [ToolingCompletionItem] {
         let (_, analysis, offset) = try toolingContext(at: position)
         let keywords = keywordSpellings.map {
-            ToolingCompletionItem(
-                label: $0,
-                kind: .keyword,
-                detail: "PL/0 keyword",
-                insertText: $0)
+            OrdinaryCompletions.keyword($0, detail: "PL/0 keyword")
         }
-        let symbols = analysis.semantics.toolingIndex.visibleSymbols(at: offset).map {
-            ToolingCompletionItem(
-                label: $0.name,
-                kind: Self.completionKind($0.kind),
-                detail: $0.detail ?? $0.kind.rawValue,
-                insertText: $0.name)
-        }
-        return (keywords + symbols).toolingUniquedByID().sorted {
-            $0.label.localizedCaseInsensitiveCompare($1.label) == .orderedAscending
-        }
+        let symbols = analysis.semantics.toolingIndex.visibleSymbols(at: offset)
+        return OrdinaryCompletions.finalize(keywords + symbols.map(OrdinaryCompletions.symbol))
     }
 
     public func definition(at position: ToolingPosition) async throws -> ToolingLocation? {
@@ -296,14 +284,6 @@ public actor PL0ProviderSession: LanguageToolingSession {
             throw LanguageToolingError.invalidPosition(position)
         }
         return (text, analysis, offset)
-    }
-
-    private static func completionKind(
-        _ kind: ToolingSymbolKind
-    ) -> ToolingCompletionKind {
-        if kind == .constant { return .constant }
-        if kind == .function { return .function }
-        return .variable
     }
 
     private static func classification(_ value: PL0SemanticClassification) -> String {
