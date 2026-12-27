@@ -51,11 +51,13 @@ enum PL0RecoveryProjection {
     }
 
     static func kind(_ terminal: Terminal) throws -> PL0TokenKind {
-        guard case .string(let name) = terminal,
-              let kind = PL0TokenKind.allCases.first(where: { $0.grammarName == name }) else {
-            throw PL0GrammarParserError.unsupportedTerminal(terminal.description)
+        if case .string(let name) = terminal {
+            if let kind = PL0TokenKind(grammarName: name) { return kind }
+            // Recovery historically recognizes these two non-grammar sentinels.
+            if name == PL0TokenKind.endOfFile.grammarName { return .endOfFile }
+            if name == PL0TokenKind.invalid.grammarName { return .invalid }
         }
-        return kind
+        throw PL0GrammarParserError.unsupportedTerminal(terminal.description)
     }
 
     static func actions(_ edits: [Parser.RecoveryEdit], tokens: [PL0Token],
