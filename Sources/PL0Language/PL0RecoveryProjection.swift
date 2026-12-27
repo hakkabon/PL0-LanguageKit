@@ -32,7 +32,7 @@ enum PL0RecoveryProjection {
             case .insert(let kind, let offset):
                 guard let spelling = spellings[kind.grammarName], !spelling.isEmpty,
                       offset >= 0,
-                      let bounds = sourceBounds(.init(location: offset, length: 0), in: source) else { return nil }
+                      let bounds = SourceRange(location: offset, length: 0).stringRange(in: source) else { return nil }
                 let grouped = (wordCounts[offset] ?? 0) > 1
                 let text = RecoveryEditSpacing.padded(spelling,
                     left: source[..<bounds.lowerBound].last,
@@ -41,7 +41,7 @@ enum PL0RecoveryProjection {
                 action = .replace(terminal: kind.displayName,
                     range: .init(location: offset, length: 0), with: text)
             case .delete(let token):
-                guard token.range.length > 0, sourceBounds(token.range, in: source) != nil else { return nil }
+                guard token.range.length > 0, token.range.stringRange(in: source) != nil else { return nil }
                 action = .delete(terminal: token.kind.displayName, range: token.range)
             }
             return LanguageProviderRecoveryEdit(action: action,
@@ -49,19 +49,6 @@ enum PL0RecoveryProjection {
                 diagnosticID: event.diagnosticIDs.first)
         }
     }
-
-    private static func sourceBounds(_ range: SourceRange, in source: String) -> Range<String.Index>? {
-        let utf16 = source.utf16
-        guard range.location >= 0, range.location <= utf16.count,
-              range.length >= 0, range.length <= utf16.count - range.location else { return nil }
-        // Match SourceChange's strict UTF-16 conversion. Foundation's NSRange
-        // bridge alone can admit a position inside a surrogate pair.
-        guard let lower = String.Index(utf16.index(utf16.startIndex, offsetBy: range.location), within: source),
-              let upper = String.Index(utf16.index(utf16.startIndex, offsetBy: range.end), within: source)
-        else { return nil }
-        return lower..<upper
-    }
-
 
     static func kind(_ terminal: Terminal) throws -> PL0TokenKind {
         guard case .string(let name) = terminal,
