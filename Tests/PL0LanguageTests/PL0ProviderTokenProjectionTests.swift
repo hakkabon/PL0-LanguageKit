@@ -73,7 +73,8 @@ struct PL0ProviderTokenProjectionTests {
             text: "var x; /* first 😀\r\nsecond */ begin x := 1 end.", revision: .init(1))
         let offset = (snapshot.text as NSString).range(of: "*/").location
         let session = PL0ProviderSession()
-        _ = try await session.analyze(snapshot, change: nil)
+        var previous = try await session.analyze(snapshot, change: nil)
+        var previousEncoded = try await session.semanticTokens()
         for replacement in ["", "*/"] {
             let change = try SourceEditBatch(baseRevision: snapshot.revision, replacements: [
                 .init(range: .init(location: offset, length: replacement.isEmpty ? 2 : 0), replacement: replacement)
@@ -84,11 +85,15 @@ struct PL0ProviderTokenProjectionTests {
             let clean = try await fresh.analyze(change.after, change: nil)
             let freshEncoded = try await fresh.semanticTokens()
             #expect(warm.tokens == clean.tokens)
+            #expect(warm.tokens != previous.tokens)
+            #expect(warmEncoded.data != previousEncoded.data)
             #expect(warmEncoded == freshEncoded)
             #expect(warm.tokens.filter { $0.classification == "comment" }.count == 1)
             let commentPieces = try decoded(warmEncoded).filter { $0.type == .comment }
             #expect(commentPieces.count == 2)
             #expect(warm.diagnostics.contains { $0.message == "Unterminated block comment" } == replacement.isEmpty)
+            previous = warm
+            previousEncoded = warmEncoded
             snapshot = change.after
         }
     }

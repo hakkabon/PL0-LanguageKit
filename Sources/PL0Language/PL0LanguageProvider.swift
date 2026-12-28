@@ -54,9 +54,9 @@ public actor PL0ProviderSession: LanguageToolingSession {
     private let keywordSpellings: [String]
     private let documentURI: String
     private var generation = 0
-    private var currentAnalysis: PL0Analysis?
+    private var current: (analysis: PL0Analysis, tokens: [LanguageProviderToken])?
     package var analysisState: PL0SyntaxAvailability? {
-        currentAnalysis?.parse.syntaxAvailability
+        current?.analysis.parse.syntaxAvailability
     }
 
     public init(engine: ParserEngine = .grammarLL,
@@ -88,7 +88,7 @@ public actor PL0ProviderSession: LanguageToolingSession {
         // with a generation ticket rather than letting a slow old result win.
         generation += 1
         let ticket = generation
-        currentAnalysis = nil
+        current = nil
         let analysis = try await session.providerAnalyze(snapshot, change: change)
         guard ticket == generation else { throw CancellationError() }
         // All source-dependent fields now come from this value. Reject a
@@ -96,13 +96,13 @@ public actor PL0ProviderSession: LanguageToolingSession {
         guard analysis.prepared.sourceSnapshot.isByteExactMatch(to: snapshot) else {
             throw LanguageProviderError.inconsistentChange
         }
-        currentAnalysis = analysis
         let prepared = analysis.prepared
         let parse = analysis.parse
         // A diagnostics-only envelope retains source for highlighting, but its
         // presence never authorizes semantic commands or unvalidated repairs.
         let hasSemantics = parse.syntaxAvailability != .diagnosticsOnly
         let tokens = providerTokens(analysis)
+        current = (analysis, tokens)
         var diagnostics = parse.diagnostics.map { diagnostic in
             LanguageProviderDiagnostic(
                 id: diagnostic.id,
@@ -174,7 +174,7 @@ public actor PL0ProviderSession: LanguageToolingSession {
     }
 
     private func documentQueries() throws -> DocumentSemanticQueries {
-        guard let analysis = currentAnalysis,
+        guard let analysis = current?.analysis,
               analysis.parse.syntaxAvailability != .diagnosticsOnly else {
             throw LanguageToolingError.documentNotAnalyzed
         }
@@ -200,9 +200,10 @@ public actor PL0ProviderSession: LanguageToolingSession {
     }
 
     public func semanticTokens() async throws -> ToolingSemanticTokensResult {
-        guard let analysis = currentAnalysis else {
+        guard let current else {
             throw LanguageToolingError.documentNotAnalyzed
         }
+        let analysis = current.analysis
         let prepared = analysis.prepared
         let text = prepared.sourceSnapshot.text
         // Provider classification names are a public compatibility surface.
@@ -210,7 +211,7 @@ public actor PL0ProviderSession: LanguageToolingSession {
         // classification and declaration modifiers come from the common projection.
         let aliases = ["symbol.constant": "constant", "symbol.variable": "variable",
                        "symbol.procedure": "function"]
-        let tokens = providerTokens(analysis).map { token in
+        let tokens = current.tokens.map { token in
             LanguageProviderToken(range: token.range,
                 classification: aliases[token.classification] ?? token.classification,
                 modifiers: token.modifiers)
@@ -257,7 +258,7 @@ public actor PL0ProviderSession: LanguageToolingSession {
     /// Document-close/reset hook for the package-only adoption harness.
     package func reset() async {
         generation += 1
-        currentAnalysis = nil
+        current = nil
         await session.reset()
     }
 
@@ -275,7 +276,7 @@ public actor PL0ProviderSession: LanguageToolingSession {
     private func toolingContext(
         at position: ToolingPosition
     ) throws -> (String, PL0Analysis, Int) {
-        guard let analysis = currentAnalysis,
+        guard let analysis = current?.analysis,
               analysis.parse.syntaxAvailability != .diagnosticsOnly else {
             throw LanguageToolingError.documentNotAnalyzed
         }
