@@ -53,6 +53,7 @@ public actor PL0ProviderSession: LanguageToolingSession {
     private let languageKit: PL0LanguageKit
     private let keywordSpellings: [String]
     private let documentURI: String
+    private let beforeRenamePublication: (@Sendable () async -> Void)?
     private var generation = 0
     private var current: (analysis: PL0Analysis, tokens: [LanguageProviderToken])?
     package var analysisState: PL0SyntaxAvailability? {
@@ -68,9 +69,11 @@ public actor PL0ProviderSession: LanguageToolingSession {
 
     package init(backend: any PL0ProviderBackend,
                  languageKit: PL0LanguageKit = .bundled,
-                 documentURI: String = "language-document://pl0") {
+                 documentURI: String = "language-document://pl0",
+                 beforeRenamePublication: (@Sendable () async -> Void)? = nil) {
         self.languageKit = languageKit
         session = backend
+        self.beforeRenamePublication = beforeRenamePublication
         artifactIdentity = languageKit.artifact.incrementalIdentity
         keywordSpellings = languageKit.keywordSpellings
         self.documentURI = documentURI
@@ -195,8 +198,12 @@ public actor PL0ProviderSession: LanguageToolingSession {
 
     public func rename(at position: ToolingPosition, to newName: String) async throws -> [ToolingTextEdit] {
         let (_, analysis, offset) = try toolingContext(at: position)
-        return try await PL0SemanticRename.edits(analysis: analysis, offset: offset,
-                                                 newName: newName, languageKit: languageKit)
+        let ticket = generation
+        let edits = try await PL0SemanticRename.edits(analysis: analysis, offset: offset,
+                                                      newName: newName, languageKit: languageKit)
+        if let beforeRenamePublication { await beforeRenamePublication() }
+        guard ticket == generation else { throw CancellationError() }
+        return edits
     }
 
     public func semanticTokens() async throws -> ToolingSemanticTokensResult {
