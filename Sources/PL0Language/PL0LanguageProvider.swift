@@ -106,16 +106,16 @@ public actor PL0ProviderSession: LanguageToolingSession {
         var diagnostics = parse.diagnostics.map { diagnostic in
             LanguageProviderDiagnostic(
                 id: diagnostic.id,
-                severity: Self.severity(diagnostic.severity),
+                severity: diagnostic.severity,
                 message: diagnostic.message,
-                range: diagnostic.range.incrementalRange,
+                range: diagnostic.range,
                 expected: diagnostic.expected.map(\.rawValue))
         }
         diagnostics.append(contentsOf: (hasSemantics ? analysis.semantics.diagnostics : []).map {
             LanguageProviderDiagnostic(
                 severity: .error,
                 message: $0.message,
-                range: $0.range.incrementalRange)
+                range: $0.range)
         })
         var operations: [LanguageProviderOperationEvidence] = [
             .init(operation: "lexing", evidence: prepared.lexMetrics.incrementalEvidence)
@@ -292,15 +292,6 @@ public actor PL0ProviderSession: LanguageToolingSession {
         case .number: "number"
         case .operatorToken: "operator"
         case .symbol(let kind): "symbol.\(kind.rawValue)"
-        }
-    }
-
-    private static func severity(_ value: PL0Language.DiagnosticSeverity)
-        -> IncrementalParsing.DiagnosticSeverity {
-        switch value {
-        case .error: .error
-        case .warning: .warning
-        case .information: .information
         }
     }
 }
