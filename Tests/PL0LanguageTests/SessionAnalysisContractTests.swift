@@ -116,7 +116,7 @@ struct SessionAnalysisContractTests {
     func legacyEditsUseTheCompletedBaselineAfterUnrelatedPreparation(_ engine: ParserEngine) async throws {
         let session = PL0LanguageSession(engine: engine)
         let before = IncrementalParsing.SourceSnapshot(
-            text: "const n=3; var x; begin x:=n; x:=x+1; x:=x+2 end.", revision: .init(1))
+            text: "/*😀*/ const n=3; var x; begin x:=n; x:=x+1; x:=x+2 end.", revision: .init(1))
         _ = await session.analyze(before)
         let other = IncrementalParsing.SourceSnapshot(text: "var y; y:=9.", revision: .init(99))
         _ = await session.prepared(for: other)
@@ -141,4 +141,24 @@ struct SessionAnalysisContractTests {
         #expect(warm.semantics.toolingIndex == fresh.semantics.toolingIndex)
         #expect(try PL0Compiler().compile(warm) == PL0Compiler().compile(fresh))
     }
+
+    @Test func legacyHintSplittingSurrogatePairFallsBackToFreshAnalysis() async {
+        let session = PL0LanguageSession()
+        let before = IncrementalParsing.SourceSnapshot(
+            text: "/*a*/ var x; begin x:=1 end.", revision: .init(1))
+        _ = await session.analyze(before)
+        let after = PL0Language.SourceSnapshot(
+            version: 2, text: "/*😀*/ var x; begin x:=1 end.",
+            edit: .init(baseVersion: 1, replacedRange: .init(location: 2, length: 1),
+                        replacementLength: 1))
+        let fallback = await session.analyze(after)
+        let fresh = await PL0LanguageSession().analyze(after.canonical)
+        #expect(fallback.prepared.change == nil)
+        #expect(!fallback.prepared.lexMetrics.incremental)
+        #expect(!fallback.semantics.reuseMetrics.incremental)
+        #expect(fallback.parse.diagnostics == fresh.parse.diagnostics)
+        #expect(fallback.parse.syntaxTree == fresh.parse.syntaxTree)
+        #expect(fallback.semantics.toolingIndex == fresh.semantics.toolingIndex)
+    }
+
 }

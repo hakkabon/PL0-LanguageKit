@@ -185,8 +185,10 @@ public actor PL0LanguageSession {
               hint.replacedRange.length <= before.utf16Count - hint.replacedRange.location,
               hint.replacedRange.location <= snapshot.text.utf16.count,
               hint.replacementLength <= snapshot.text.utf16.count - hint.replacedRange.location else { return nil }
-        let replacement = (snapshot.text as NSString).substring(with: NSRange(
-            location: hint.replacedRange.location, length: hint.replacementLength))
+        let replacementRange = IncrementalParsing.SourceRange(
+            location: hint.replacedRange.location, length: hint.replacementLength)
+        guard let bounds = replacementRange.stringRange(in: snapshot.text) else { return nil }
+        let replacement = String(snapshot.text[bounds])
         let batch = IncrementalParsing.SourceEditBatch(baseRevision: before.revision,
             resultRevision: snapshot.canonical.revision,
             replacements: [.init(range: hint.replacedRange, replacement: replacement)])
