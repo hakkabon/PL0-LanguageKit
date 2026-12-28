@@ -37,12 +37,9 @@ public struct PL0GrammarParser {
         // The lowered grammar names token classes like literal terminals.
         // Preserve the lexical distinction: EOF may synthesize finite grammar
         // spellings, never an identifier or number with invented source identity.
-        let finite = languageKit.artifact.lexicalSpecification.significantRules.compactMap { rule -> Terminal? in
-            guard case .literal = rule.matcher else { return nil }
-            return Terminal(string: rule.name)
-        }
+        let finite = Set(languageKit.artifact.recoverySpellings.keys.map { Terminal(string: $0) })
         parser = LLParser(grammar: pl0EcosystemGrammar(languageKit.artifact),
-                          eofCompletionTerminals: Set(finite), continuationInsertionTerminals: Set(finite),
+                          eofCompletionTerminals: finite, continuationInsertionTerminals: finite,
                           continuationHoleNonterminals: [.init(name: "Relation")],
                           requiredSuffixBoundaries: [Terminal(string: "THEN"), Terminal(string: "DO")])
     }
