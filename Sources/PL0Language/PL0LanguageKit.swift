@@ -78,6 +78,8 @@ public struct PL0GrammarArtifact: Sendable, Equatable {
         }
     }
     public let lexicalSpecification: LexicalSpecification
+    // Recovery can insert only concrete, case-sensitive grammar literals.
+    let recoverySpellings: [String: String]
 
     public func requireFingerprint(_ fingerprint: String) throws {
         guard self.fingerprint == fingerprint else {
@@ -171,11 +173,16 @@ public struct PL0LanguageKit: Sendable, Equatable {
         let identity = try GrammarArtifactIdentity.sourceArtifact(
             id: artifactID, languageID: "pl0", revision: revision,
             notation: "Workbench", source: source, normalForm: "BNF")
+        let recoverySpellings = Dictionary(uniqueKeysWithValues: specification.significantRules.compactMap { rule -> (String, String)? in
+            guard case .literal(let spelling) = rule.matcher else { return nil }
+            return (rule.name, spelling)
+        })
         let artifact = PL0GrammarArtifact(
             grammarIdentity: identity, source: source,
             startSymbol: grammar.start.name, tokenDefinitions: definitions,
             skipPatterns: specification.triviaRules.map { $0.matcher.displaySource },
-            tokenGrammar: tokenGrammar, lexicalSpecification: specification)
+            tokenGrammar: tokenGrammar, lexicalSpecification: specification,
+            recoverySpellings: recoverySpellings)
         return PL0LanguageKit(artifact: artifact)
     }
 

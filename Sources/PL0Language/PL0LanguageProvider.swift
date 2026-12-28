@@ -33,8 +33,8 @@ public struct PL0Provider: LanguageToolingProvider {
         switch action {
         case .insert(let terminal, _):
             guard let kind = PL0TokenKind.allCases.first(where: { $0.displayName == terminal }),
-                  let rule = PL0LanguageKit.bundled.artifact.lexicalSpecification.significantRules.first(where: { $0.name == kind.grammarName }),
-                  case .literal(let spelling) = rule.matcher else { return nil }
+                  let spelling = PL0LanguageKit.bundled.artifact.recoverySpellings[kind.grammarName]
+            else { return nil }
             // This context-free host hook cannot inspect neighboring source.
             // Separate word literals conservatively so inserting END/THEN/DO
             // beside an identifier or number never merges authored tokens.

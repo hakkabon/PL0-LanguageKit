@@ -113,6 +113,21 @@ struct ConcreteRecoveryEditTests {
         #expect(adjacent.compactMap { PL0Provider.recoveryReplacement(for: $0.action) } == [" then "])
     }
 
+    @Test func concreteRepairsUseActiveLiteralSpellingsWhileLegacyHookUsesBundledGrammar() throws {
+        let grammar = PL0LanguageKit.bundled.artifact.source
+        let literal = try PL0LanguageKit.compile(source: grammar.replacingOccurrences(
+            of: #"keyword END = "end";"#, with: #"keyword END = "finish";"#))
+        let insensitive = try PL0LanguageKit.compile(source: grammar.replacingOccurrences(
+            of: #"keyword END = "end";"#, with: #"keyword END = insensitive("finish");"#))
+        let insertions = events([.insert(kind: .end, at: 1)])
+        let edits = PL0RecoveryProjection.providerEdits(insertions, source: "x", languageKit: literal)
+        #expect(edits.map(\.action) == [.replace(terminal: PL0TokenKind.end.displayName,
+            range: .init(location: 1, length: 0), with: " finish")])
+        #expect(PL0RecoveryProjection.providerEdits(insertions, source: "x", languageKit: insensitive).isEmpty)
+        #expect(PL0Provider.recoveryReplacement(for: .insert(
+            terminal: PL0TokenKind.end.displayName, atUTF16Offset: 1)) == " end ")
+    }
+
     private func events(_ actions: [PL0Language.RecoveryAction]) -> [RecoveryEvent] {
         actions.enumerated().map { index, action in
             .init(id: "repair:\(index)", sequence: index, action: action,

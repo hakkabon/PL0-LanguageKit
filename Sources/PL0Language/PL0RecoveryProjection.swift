@@ -11,11 +11,7 @@ enum PL0RecoveryProjection {
     /// event order, diagnostic links and costs. This does not choose new repairs.
     static func providerEdits(_ events: [RecoveryEvent], source: String,
                               languageKit: PL0LanguageKit) -> [LanguageProviderRecoveryEdit] {
-        let spellings = Dictionary(uniqueKeysWithValues:
-            languageKit.artifact.lexicalSpecification.significantRules.compactMap { rule -> (String, String)? in
-                guard case .literal(let text) = rule.matcher else { return nil }
-                return (rule.name, text)
-            })
+        let spellings = languageKit.artifact.recoverySpellings
         // Several missing ENDs can share EOF after whitespace. Source neighbors
         // alone cannot separate them. Pad word edges conservatively in that
         // group, so each individual fix and the ordered script are both safe.
