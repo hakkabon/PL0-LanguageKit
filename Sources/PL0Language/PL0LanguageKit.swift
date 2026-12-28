@@ -227,6 +227,9 @@ extension PL0TokenKind {
         $0 != .invalid && $0 != .endOfFile
     }
 
+    private static let kindsByGrammarName = Dictionary(
+        uniqueKeysWithValues: grammarTerminals.map { ($0.grammarName, $0) })
+
     public var grammarName: String {
         switch self {
         case .identifier: "IDENTIFIER"
@@ -263,7 +266,7 @@ extension PL0TokenKind {
     }
 
     init?(grammarName: String) {
-        guard let kind = Self.grammarTerminals.first(where: { $0.grammarName == grammarName }) else {
+        guard let kind = Self.kindsByGrammarName[grammarName] else {
             return nil
         }
         self = kind
