@@ -114,7 +114,7 @@ public struct PL0SemanticModel: Sendable {
                     id: .init(symbol.id),
                     name: symbol.name,
                     kind: symbol.kind.toolingKind,
-                    declarationRange: symbol.declarationRange.incrementalRange,
+                    declarationRange: symbol.declarationRange,
                     scopeID: .init(String(symbol.scopeID)),
                     detail: symbol.toolingDetail,
                     modifiers: ["declaration"])
@@ -122,13 +122,13 @@ public struct PL0SemanticModel: Sendable {
             references: references.map {
                 ToolingReference(
                     symbolID: .init($0.symbolID),
-                    range: $0.range.incrementalRange)
+                    range: $0.range)
             },
             scopes: scopes.map {
                 ToolingScope(
                     id: .init(String($0.id)),
                     parentID: $0.parentID.map { .init(String($0)) },
-                    range: $0.range.incrementalRange,
+                    range: $0.range,
                     symbolIDs: $0.symbolIDs.map { ToolingSymbolID($0) })
             })
     }
