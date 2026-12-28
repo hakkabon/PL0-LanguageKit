@@ -37,6 +37,30 @@ struct PL0RenameAndLSPTests {
             }
         }
     }
+    @Test(arguments: ["x", "longerName"])
+    func unicodeRenameKeepsAscendingUTF16EditOrder(_ name: String) async throws {
+        let source = "/*😀*/ var count; begin count := count + 1 end."
+        let session = try await analyzed(source)
+        let offsets = [11, 24, 33]
+        let position = SourceLineMap(source).position(of: offsets[0])
+        let edits = try await session.rename(at: position, to: name)
+        #expect(edits == offsets.map {
+            ToolingTextEdit(range: .init(location: $0, length: 5), replacement: name)
+        })
+    }
+
+    @Test func unicodeRenameRejectsBindingCapture() async throws {
+        let source = "/*😀*/ var x; procedure p; var y; begin x := y end; begin call p end."
+        let session = try await analyzed(source)
+        let position = SourceLineMap(source).position(of: (source as NSString).range(of: "x;").location)
+        do {
+            _ = try await session.rename(at: position, to: "y")
+            Issue.record("Expected rename to reject binding capture")
+        } catch let error as ToolingRenameError {
+            #expect(error.reason == "The new name would capture or shadow another binding")
+        }
+    }
+
     private func call(_ server: ProviderLanguageServer, _ method: String, _ params: [String: Any], id: Int? = nil) async throws -> [[String: Any]] {
         var message: [String: Any] = ["jsonrpc": "2.0", "method": method, "params": params]
         if let id { message["id"] = id }

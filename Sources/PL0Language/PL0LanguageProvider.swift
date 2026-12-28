@@ -194,8 +194,8 @@ public actor PL0ProviderSession: LanguageToolingSession {
     }
 
     public func rename(at position: ToolingPosition, to newName: String) async throws -> [ToolingTextEdit] {
-        let (text, analysis, offset) = try toolingContext(at: position)
-        return try await PL0SemanticRename.edits(source: text, analysis: analysis, offset: offset,
+        let (_, analysis, offset) = try toolingContext(at: position)
+        return try await PL0SemanticRename.edits(analysis: analysis, offset: offset,
                                                  newName: newName, languageKit: languageKit)
     }
 
