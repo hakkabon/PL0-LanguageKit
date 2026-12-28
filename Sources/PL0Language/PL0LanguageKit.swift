@@ -105,9 +105,10 @@ public struct PL0LanguageKit: Sendable, Equatable {
     /// Preserve the existing policy: alphabetic literal rules, lowercased and
     /// deduplicated. Lexer's artifact-driven scanner owns actual recognition.
     public var keywordSpellings: [String] {
-        let spellings = artifact.lexicalSpecification.significantRules.compactMap { rule -> String? in
-            guard case .literal(let literal) = rule.matcher,
-                  literal.unicodeScalars.allSatisfy({ CharacterSet.letters.contains($0) }) else { return nil }
+        let spellings = artifact.recoverySpellings.values.compactMap { literal -> String? in
+            guard literal.unicodeScalars.allSatisfy({ CharacterSet.letters.contains($0) }) else {
+                return nil
+            }
             return literal.lowercased()
         }
         return Set(spellings).sorted()
